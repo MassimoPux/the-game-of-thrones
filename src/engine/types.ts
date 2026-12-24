@@ -21,6 +21,8 @@ export interface Player {
   lord: LordId;
   /** The character currently leading the house (changes on succession). */
   lordName: string;
+  /** The player this house is sworn to, if any. */
+  liege: string | null;
   /** Permanent marks such as 'accursed'. */
   marks: string[];
   gold: number;
@@ -71,7 +73,9 @@ export interface Agreement {
 
 export interface Proposal {
   id: string;
-  kind: 'pact' | 'alliance' | 'betrothal';
+  kind: 'pact' | 'alliance' | 'betrothal' | 'fealty';
+  /** Fealty only: who would become the vassal. */
+  vassal?: string;
   from: string;
   to: string;
   /** Betrothals only: the proposer's and the recipient's family cards, and who hosts the wedding. */
@@ -127,6 +131,8 @@ export interface GameState {
   proposals: Proposal[];
   betrothals: Betrothal[];
   weddings: Wedding[];
+  /** Lords whose seat just fell, who may bend the knee to the conqueror to get it back. */
+  yieldOffers: { player: string; to: string; seat: string; round: number }[];
   log: LogEntry[];
   winners: string[];
   nextId: number;
@@ -143,6 +149,9 @@ export type Action =
   | { type: 'propose'; kind: 'pact' | 'alliance'; to: string }
   | { type: 'proposeBetrothal'; to: string; myCard: string; theirCard: string; iHost: boolean }
   | { type: 'breakBetrothal'; betrothalId: string }
+  | { type: 'proposeFealty'; to: string; iBend: boolean }
+  | { type: 'rebel' }
+  | { type: 'grantLand'; territory: string; vassal: string }
   | { type: 'holdWedding'; betrothalId: string; redWedding?: boolean }
   | { type: 'setRedWedding'; weddingId: string; on: boolean }
   | { type: 'rsvp'; weddingId: string; attend: Attendance }

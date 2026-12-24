@@ -7,6 +7,10 @@ import {
   acceptBetrothal, assertFree, breakBetrothal, holdWedding, marryPolity, proposeBetrothal,
   resolveWeddings, rsvp, setRedWedding, updateBetrothals,
 } from './weddings';
+import {
+  acceptFealty, bannerShare, installVassalPlayer, payTribute, proposeFealty, realmSize, rebel,
+  releaseByBetrayal, sameRealm, seatOf,
+} from './vassals';
 import type {
   Action, Bond, GameState, LordId, Order, Player, TerritoryState,
 } from './types';
@@ -36,7 +40,7 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
   const state: GameState = {
     id, seed: opts.seed, round: 0, phase: 'council',
     victoryTarget: opts.victoryTarget ?? 20, robertAlive: true,
-    players: [], territories, orders: {}, agreements: [], proposals: [], betrothals: [], weddings: [],
+    players: [], territories, orders: {}, agreements: [], proposals: [], betrothals: [], weddings: [], yieldOffers: [],
     log: [], winners: [], nextId: 1,
   };
   const used = new Set<LordId>();
@@ -45,7 +49,7 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
     used.add(p.lord);
     const lord = LORDS[p.lord];
     state.players.push({
-      id: p.id, name: p.name, lord: p.lord, lordName: lord.name, marks: [], gold: 5, grain: 5,
+      id: p.id, name: p.name, lord: p.lord, lordName: lord.name, liege: null, marks: [], gold: 5, grain: 5,
       honour: lord.honour, dread: lord.dread,
       family: lord.family.map((f) => ({ ...f, id: newId(state, 'f') })),
       musterPool: 0, usedDiplomacy: false, ready: false, out: false,
@@ -246,6 +250,8 @@ function harvest(state: GameState) {
       grain += Math.max(0, def.fertility - t.ruinF);
       gold += Math.max(0, def.population - t.ruinP) + (GOLD_MINES[t.id] ?? 0);
     }
+    const tribute = payTribute(state, p, gold);
+    gold -= tribute;
     const levies = held.reduce((n, t) => n + t.levies, 0);
     const conquered = held.filter((t) => t.status === 'conquered').length;
     const grainUpkeep = Math.ceil(levies / 4) + conquered;
@@ -296,6 +302,12 @@ export function applyAction(state: GameState, playerId: string, action: Action):
       needPhase(state, 'council');
       const pr = state.proposals.find((x) => x.id === action.proposalId && x.to === playerId);
       if (!pr) throw new RuleError('No such proposal');
+      if (pr.kind === 'fealty') {
+        state.proposals = state.proposals.filter((x) => x !== pr);
+        if (action.accept) acceptFealty(state, pr);
+        else log(state, `${nameOf(state, playerId)} refuses fealty with ${nameOf(state, pr.from)}.`);
+        return;
+      }
       if (pr.kind === 'betrothal') {
         if (action.accept) acceptBetrothal(state, pr);
         state.proposals = state.proposals.filter((x) => x !== pr);
@@ -317,6 +329,18 @@ export function applyAction(state: GameState, playerId: string, action: Action):
     case 'breakBetrothal':
       needPhase(state, 'council');
       breakBetrothal(state, p, action.betrothalId);
+      return;
+    case 'proposeFealty':
+      needPhase(state, 'council');
+      proposeFealty(state, p, action.to, action.iBend);
+      return;
+    case 'rebel':
+      needPhase(state, 'council');
+      rebel(state, p);
+      return;
+    case 'grantLand':
+      needPhase(state, 'council');
+      installVassalPlayer(state, p, action.territory, action.vassal);
       return;
     case 'setRedWedding':
       needPhase(state, 'council');
@@ -459,7 +483,9 @@ function validateOrders(state: GameState, p: Player, orders: Order[]) {
   const used = new Set<string>();
   for (const o of orders) {
     const from = state.territories[o.from];
-    if (!from || !controls(from, p.id)) throw new RuleError(`You do not command ${o.from}`);
+    const banners = !!from && callsBanners(state, p, from);
+    if (!from || (!controls(from, p.id) && !banners)) throw new RuleError(`You do not command ${o.from}`);
+    if (banners && o.kind !== 'march') throw new RuleError(`You can only march your vassal's levies`);
     if (o.kind !== 'march' && used.has(o.from)) throw new RuleError(`${tName(o.from)} already has an order`);
     used.add(o.from);
     if (o.kind === 'hold') continue;
@@ -471,6 +497,7 @@ function validateOrders(state: GameState, p: Player, orders: Order[]) {
     if (o.kind === 'march') {
       if (!Number.isInteger(o.count) || o.count < 1) throw new RuleError('March at least 1 levy');
       committed[o.from] = (committed[o.from] ?? 0) + o.count;
+      if (banners && committed[o.from] > bannerShare(from.levies)) throw new RuleError(`You can call at most half of ${tName(o.from)}'s levies`);
       if (committed[o.from] > from.levies) throw new RuleError(`${tName(o.from)} only has ${from.levies} levies`);
     }
   }
@@ -480,7 +507,12 @@ function validateOrders(state: GameState, p: Player, orders: Order[]) {
 
 function advance(state: GameState) {
   for (const p of state.players) p.ready = false;
-  if (state.phase === 'council') { resolveWeddings(state); state.phase = 'muster'; state.proposals = []; return; }
+  if (state.phase === 'council') {
+    resolveWeddings(state);
+    state.yieldOffers = [];
+    markLandless(state);
+    state.phase = 'muster'; state.proposals = []; return;
+  }
   if (state.phase === 'muster') { state.phase = 'orders'; return; }
   if (state.phase === 'orders') {
     resolveOrders(state);
@@ -528,9 +560,22 @@ function resolveOrders(state: GameState) {
   const armies: Army[] = [];
   const raids: { owner: string; from: string; to: string }[] = [];
 
-  for (const p of state.players) {
+  const startLevies = Object.fromEntries(Object.values(state.territories).map((t) => [t.id, t.levies]));
+  const called: Record<string, number> = {};
+  // Lieges call their banners first, so vassals march with what is left.
+  const byLiegeFirst = [...state.players].sort((a, b) => Number(!!a.liege) - Number(!!b.liege));
+  for (const p of byLiegeFirst) {
     for (const o of state.orders[p.id] ?? []) {
       const from = state.territories[o.from];
+      if (o.kind === 'march' && callsBanners(state, p, from)) {
+        const room = bannerShare(startLevies[o.from]) - (called[o.from] ?? 0);
+        const count = Math.min(o.count, room, from.levies);
+        if (count < 1) continue;
+        called[o.from] = (called[o.from] ?? 0) + count;
+        from.levies -= count;
+        armies.push({ owner: p.id, from: o.from, to: o.to, count });
+        continue;
+      }
       if (!controls(from, p.id)) continue;
       if (o.kind === 'hold') { holding.add(o.from); continue; }
       if (!loyaltyCheck(state, p, from)) continue;
@@ -612,7 +657,7 @@ function resolveOrders(state: GameState) {
     const t = state.territories[target];
     const incoming = armies.filter((a) => a.to === target && a.count > 0).sort((a, b) => b.count - a.count);
     for (const a of incoming) {
-      if (controls(t, a.owner)) { t.levies += a.count; continue; }
+      if (controls(t, a.owner) || sameRealm(state, a.owner, t)) { t.levies += a.count; continue; }
       checkBetrayal(state, a.owner, t);
       checkRebellion(state, a.owner, t);
       const defender = t.owner ?? t.boundTo;
@@ -629,12 +674,18 @@ function resolveOrders(state: GameState) {
       }
       if (won) {
         if (defender) losers.add(defender);
+        const fallenLord = t.owner ? player(state, t.owner) : null;
+        if (fallenLord && seatOf(fallenLord) === t.id && !fallenLord.liege) {
+          state.yieldOffers = state.yieldOffers.filter((y) => y.player !== fallenLord.id);
+          state.yieldOffers.push({ player: fallenLord.id, to: a.owner, seat: t.id, round: state.round + 1 });
+          log(state, `${nameOf(state, fallenLord.id)} may bend the knee to ${nameOf(state, a.owner)} next council to win ${tName(t.id)} back.`);
+        }
         Object.assign(t, { owner: a.owner, status: 'conquered', bond: null, boundTo: null, levies: left });
         holding.delete(t.id);
       } else {
         losers.add(a.owner);
         const home = state.territories[a.from];
-        if (controls(home, a.owner)) home.levies += left;
+        if (controls(home, a.owner) || sameRealm(state, a.owner, home)) home.levies += left;
       }
     }
   }
@@ -647,18 +698,31 @@ function resolveOrders(state: GameState) {
     }
   }
 
-  // Houses with no land left are out (landless play comes later).
+  markLandless(state);
+}
+
+/** Houses with no land left are out (landless play comes later), unless they may still bend the knee for their seat. */
+function markLandless(state: GameState) {
   for (const p of state.players) {
-    if (!p.out && heldBy(state, p.id).length === 0) {
-      p.out = true;
-      log(state, `${nameOf(state, p.id)} has lost every territory and is out of the game.`);
-    }
+    if (p.out || heldBy(state, p.id).length > 0) continue;
+    if (state.yieldOffers.some((y) => y.player === p.id)) continue;
+    p.out = true;
+    if (p.liege) p.liege = null;
+    for (const v of state.players) if (v.liege === p.id) { v.liege = null; log(state, `${nameOf(state, v.id)} is freed from fealty.`); }
+    log(state, `${nameOf(state, p.id)} has lost every territory and is out of the game.`);
   }
+}
+
+function callsBanners(state: GameState, p: Player, t: TerritoryState) {
+  return !!t.owner && t.owner !== p.id && player(state, t.owner).liege === p.id && t.status !== null;
 }
 
 function checkBetrayal(state: GameState, attacker: string, t: TerritoryState) {
   const victim = t.owner ?? t.boundTo;
   if (!victim || victim === attacker) return;
+  const att = player(state, attacker), vic = player(state, victim);
+  if (att.liege === victim) rebel(state, att, 'turns their swords');
+  else if (vic.liege === attacker) releaseByBetrayal(state, att, vic);
   const between = (a: string, b: string) => (a === attacker && b === victim) || (a === victim && b === attacker);
   const v = player(state, victim);
   // Anyone may break faith with a feared or Accursed lord.
@@ -686,10 +750,12 @@ function checkRebellion(state: GameState, attacker: string, t: TerritoryState) {
 }
 
 function checkVictory(state: GameState) {
-  const qualified = state.players.filter((p) => !p.out && state.territories[KINGS_LANDING].owner === p.id && heldBy(state, p.id).length >= state.victoryTarget);
+  const kl = state.territories[KINGS_LANDING].owner;
+  const holdsKL = (p: Player) => kl === p.id || (!!kl && player(state, kl).liege === p.id);
+  const qualified = state.players.filter((p) => !p.out && !p.liege && holdsKL(p) && realmSize(state, p.id) >= state.victoryTarget);
   if (qualified.length === 0) return;
-  const best = Math.max(...qualified.map((p) => heldBy(state, p.id).length));
-  state.winners = qualified.filter((p) => heldBy(state, p.id).length === best).map((p) => p.id);
+  const best = Math.max(...qualified.map((p) => realmSize(state, p.id)));
+  state.winners = qualified.filter((p) => realmSize(state, p.id) === best).map((p) => p.id);
   state.phase = 'ended';
   log(state, `${state.winners.map((id) => nameOf(state, id)).join(' and ')} sits the Iron Throne with ${best} territories. The game is won.`);
 }
@@ -705,6 +771,7 @@ export function viewFor(state: GameState, playerId: string | null) {
     myOrders: playerId ? orders[playerId] ?? [] : [],
     ordersGiven: Object.fromEntries(state.players.map((p) => [p.id, (orders[p.id]?.length ?? 0) > 0])),
     levyIncome: Object.fromEntries(state.players.map((p) => [p.id, levyIncome(state, p.id)])),
+    realm: Object.fromEntries(state.players.map((p) => [p.id, realmSize(state, p.id)])),
   };
 }
 export type GameView = ReturnType<typeof viewFor>;

@@ -118,10 +118,17 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
   useEffect(() => { setDraft(game.myOrders); setFrom(null); }, [game.round, game.phase]);
 
   const t = selected ? game.territories[selected] : null;
+  const myVassals = game.players.filter((p) => p.liege === you && !p.out);
+  const banners = (id: string) => {
+    const x = game.territories[id];
+    return !!x.owner && myVassals.some((v) => v.id === x.owner);
+  };
   const commands = (id: string) => {
     const x = game.territories[id];
-    return x.owner === you || (x.owner === null && x.boundTo === you);
+    return x.owner === you || (x.owner === null && x.boundTo === you) || banners(id);
   };
+  const maxFrom = (id: string) => (banners(id) ? Math.floor(game.territories[id].levies / 2) : game.territories[id].levies) - committed(id);
+  const myYield = game.yieldOffers.find((y) => y.player === you);
   const committed = (id: string) => draft.filter((o) => o.kind === 'march' && o.from === id).reduce((n, o) => n + (o.kind === 'march' ? o.count : 0), 0);
 
   const onSelect = (id: string) => {
@@ -129,7 +136,7 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
     if (game.phase === 'muster' && game.territories[id].owner === you && me.musterPool > 0) act({ type: 'place', territory: id, count: 1 });
     if (game.phase === 'orders') {
       if (from && from !== id) return;
-      if (commands(id)) { setFrom(id); setCount(Math.max(1, game.territories[id].levies - committed(id))); }
+      if (commands(id)) { setFrom(id); setCount(Math.max(1, maxFrom(id))); }
     }
   };
 
@@ -153,9 +160,16 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
         <header>
           <h2 style={{ color: LORDS[me.lord].color }}>{me.lordName} <span className="muted small">House {LORDS[me.lord].house}</span></h2>
           {me.marks.includes('accursed') && <p className="accursed">Accursed</p>}
+          {me.liege && <p className="small">Sworn to {ownerName(me.liege)}: half your Gold goes to them as tribute, and they may call half your levies.{' '}
+            {game.phase === 'council' && <button onClick={() => act({ type: 'rebel' })}>Rebel{(game.players.find((p) => p.id === me.liege)!.honour < me.honour) ? '' : ' (−2 Honour)'}</button>}</p>}
+          {myVassals.length > 0 && <p className="small">Your sworn vassals: {myVassals.map((v) => ownerName(v.id)).join(', ')}. Click their land in the orders phase to call their banners.</p>}
+          {myYield && game.phase === 'council' && (
+            <p className="accursed small">{TERRITORY[myYield.seat].name} has fallen.{' '}
+              <button onClick={() => act({ type: 'proposeFealty', to: myYield.to, iBend: true })}>Bend the knee to {ownerName(myYield.to)} to get it back</button></p>
+          )}
           <div className="stats">
             <span>Gold {me.gold}</span><span>Grain {me.grain}</span><span>Honour {me.honour}</span><span>Dread {me.dread}</span>
-            <span>Land {Object.values(game.territories).filter((x) => x.owner === you).length}/{game.victoryTarget}</span>
+            <span>Realm {game.realm[you]}/{game.victoryTarget}</span>
           </div>
           <p className="muted small">Family: {me.family.length ? me.family.map((f) => `${f.name}${f.childRounds ? ` (of age in ${f.childRounds})` : ''}${promised(f.id) ? ' (betrothed)' : ''}`).join(', ') : 'none'}</p>
         </header>
@@ -197,19 +211,22 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
                 {t.owner === you && <button onClick={() => act({ type: 'raze', territory: selected })}>Raze (+3 Gold, +Dread)</button>}
               </div>
             )}
+            {game.phase === 'council' && t.owner === you && t.status === 'conquered' && myVassals.map((v) => (
+              <button key={v.id} onClick={() => act({ type: 'grantLand', territory: selected, vassal: v.id })}>Grant to {v.name} ({LORDS[v.lord].house})</button>
+            ))}
             {game.phase === 'council' && me.usedDiplomacy && <p className="muted">You've used your diplomacy action this round.</p>}
             {game.phase === 'orders' && from && from !== selected && (
               <div className="buttons">
                 <p>From {TERRITORY[from].name} to {TERRITORY[selected].name}:</p>
-                <label>Levies <input type="number" min={1} max={game.territories[from].levies - committed(from)} value={count} onChange={(e) => setCount(Number(e.target.value))} /></label>
+                <label>Levies <input type="number" min={1} max={maxFrom(from)} value={count} onChange={(e) => setCount(Number(e.target.value))} /></label>
                 <button onClick={() => { setDraft([...draft, { kind: 'march', from, to: selected, count }]); setFrom(null); }}>March</button>
-                <button onClick={() => { setDraft([...draft, { kind: 'raid', from, to: selected }]); setFrom(null); }}>Raid</button>
+                {!banners(from) && <button onClick={() => { setDraft([...draft, { kind: 'raid', from, to: selected }]); setFrom(null); }}>Raid</button>}
               </div>
             )}
             {game.phase === 'orders' && from === selected && (
               <div className="buttons">
-                <p>Now click a target for {TERRITORY[from].name}'s army.</p>
-                <button onClick={() => { setDraft([...draft, { kind: 'hold', from }]); setFrom(null); }}>Hold (+1 defence)</button>
+                <p>Now click a target for {TERRITORY[from].name}'s army.{banners(from) ? ` You can call up to half its levies (${maxFrom(from)}).` : ''}</p>
+                {!banners(from) && <button onClick={() => { setDraft([...draft, { kind: 'hold', from }]); setFrom(null); }}>Hold (+1 defence)</button>}
                 <button onClick={() => setFrom(null)}>Cancel</button>
               </div>
             )}
@@ -239,6 +256,7 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             {myProposals.map((pr) => (
               <p key={pr.id}>{ownerName(pr.from)} offers {pr.kind === 'betrothal'
                 ? `to betroth ${cardOf(pr.from, pr.fromCard)} to your ${cardOf(you, pr.toCard)}, with ${pr.host === you ? 'you' : 'them'} hosting the wedding (1 Gold each)`
+                : pr.kind === 'fealty' ? (pr.vassal === you ? 'to take you as their sworn vassal (you would bend the knee)' : 'to bend the knee to you as your vassal')
                 : `a ${pr.kind}`}.{' '}
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: true })}>Accept</button>
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: false })}>Refuse</button></p>
@@ -297,7 +315,7 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             {game.players.map((p) => (
               <li key={p.id} className={p.out ? 'out' : ''}>
                 <span className="dot" style={{ background: LORDS[p.lord].color }} />
-                {p.name} · {p.lordName}{p.marks.includes('accursed') ? ' (Accursed)' : ''} · land {Object.values(game.territories).filter((x) => x.owner === p.id).length} · H{p.honour} D{p.dread}
+                {p.name} · {p.lordName}{p.marks.includes('accursed') ? ' (Accursed)' : ''}{p.liege ? ` · sworn to ${game.players.find((x) => x.id === p.liege)!.name}` : ''} · realm {game.realm[p.id]} · H{p.honour} D{p.dread}
                 {p.ready ? ' ✓' : ''}{game.phase === 'orders' && game.ordersGiven[p.id] ? ' (orders in)' : ''}
               </li>
             ))}
@@ -330,6 +348,8 @@ function HouseRow({ game, you, name, id, act }: { game: GameView; you: string; n
       <div className="buttons">
         <button onClick={() => act({ type: 'propose', kind: 'pact', to: id })}>Propose pact</button>
         <button onClick={() => act({ type: 'propose', kind: 'alliance', to: id })}>Propose alliance</button>
+        <button onClick={() => act({ type: 'proposeFealty', to: id, iBend: true })}>Offer to bend the knee</button>
+        <button onClick={() => act({ type: 'proposeFealty', to: id, iBend: false })}>Demand they bend the knee</button>
       </div>
       <div className="buttons">
         <label>Gold <input type="number" min={0} value={gold} onChange={(e) => setGold(Number(e.target.value))} /></label>

@@ -44,6 +44,15 @@ Win by holding King's Landing plus the chosen number of territories (15, 20, 25 
 - **The Red Wedding** is a secret option for the host (never Oathbound or Just lords). With 5+ levies at the seat, every guest at the feast dies, including any lord who came. The host's Honour drops to 0, they gain Dread and the permanent Accursed mark: anyone may break faith with them without shame, and no one owes their weddings again.
 - **Succession:** when a lord dies, the eldest adult family member takes over. A house with nobody left is extinguished and its lands go neutral.
 
+## Vassal players and rebellion
+
+- A player can **offer to bend the knee** or **demand** another does; the other must accept. Vassals can't have vassals of their own.
+- A lord whose **seat falls** may bend the knee to the conqueror at the next council to get it back. If they don't and have no land left, they're out.
+- Vassals pay **half their Gold income** as tribute. In the orders phase the liege can **call up to half the levies** from each of the vassal's territories. Lieges and vassals reinforce rather than attack each other.
+- A vassal's land counts toward the **liege's victory**; a vassal can't win while sworn.
+- The liege can **grant conquered land** to a sworn vassal.
+- **Rebellion** (council) ends the oath at once. It costs 2 Honour unless the liege has less Honour than the rebel, and polities held by fear may break away from the rebel.
+
 ## Not built yet
 
-Vassal players and rebellion; family members leading armies, capture and succession; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
+family members leading armies, capture and succession; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
