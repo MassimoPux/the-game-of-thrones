@@ -55,4 +55,4 @@ Win by holding King's Landing plus the chosen number of territories (15, 20, 25 
 
 ## Not built yet
 
-family members leading armies, capture and succession; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
+Family members leading armies and capture; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
