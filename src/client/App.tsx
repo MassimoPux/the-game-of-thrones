@@ -28,7 +28,7 @@ function Home({ send }: { send: (m: ClientMessage) => void }) {
   const [randomLords, setRandomLords] = useState(false);
   return (
     <div className="home">
-      <h1>Ravens and Crowns</h1>
+      <h1>The Game Of Thrones</h1>
       <p className="muted">A game of war and politics in Westeros.</p>
       <label>Your name <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} /></label>
       <section className="card">
@@ -139,6 +139,11 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
   };
   const others = game.players.filter((p) => p.id !== you && !p.out);
   const myProposals = game.proposals.filter((p) => p.to === you);
+  const promised = (cardId: string) => game.betrothals.some((b) => b.hostCard === cardId || b.guestCard === cardId);
+  const cardOf = (pid: string, cardId?: string) => game.players.find((p) => p.id === pid)?.family.find((f) => f.id === cardId)?.name ?? 'someone';
+  const freeAdults = me.family.filter((f) => f.childRounds === 0 && !promised(f.id));
+  const canRed = !['oathbound', 'just'].includes(LORDS[me.lord].temperament);
+  const myBetrothals = game.betrothals.filter((b) => b.host === you || b.guest === you);
   const agreements = game.agreements.filter((g) => g.a === you || g.b === you);
 
   return (
@@ -146,11 +151,13 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
       <Board game={game} you={you} selected={selected} draftOrders={game.phase === 'orders' ? draft : []} onSelect={onSelect} />
       <aside className="side">
         <header>
-          <h2 style={{ color: LORDS[me.lord].color }}>{LORDS[me.lord].name}</h2>
+          <h2 style={{ color: LORDS[me.lord].color }}>{me.lordName} <span className="muted small">House {LORDS[me.lord].house}</span></h2>
+          {me.marks.includes('accursed') && <p className="accursed">Accursed</p>}
           <div className="stats">
             <span>Gold {me.gold}</span><span>Grain {me.grain}</span><span>Honour {me.honour}</span><span>Dread {me.dread}</span>
             <span>Land {Object.values(game.territories).filter((x) => x.owner === you).length}/{game.victoryTarget}</span>
           </div>
+          <p className="muted small">Family: {me.family.length ? me.family.map((f) => `${f.name}${f.childRounds ? ` (of age in ${f.childRounds})` : ''}${promised(f.id) ? ' (betrothed)' : ''}`).join(', ') : 'none'}</p>
         </header>
 
         <section className="card">
@@ -181,6 +188,9 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
                 {t.owner === null && !t.boundTo && <button onClick={() => act({ type: 'allyPolity', territory: selected })}>Offer alliance</button>}
                 {t.owner === null && !t.boundTo && <button onClick={() => act({ type: 'demandSubmission', territory: selected })}>Demand submission</button>}
                 {t.owner === null && t.boundTo === you && <button onClick={() => act({ type: 'vassalise', territory: selected })}>Make vassal</button>}
+                {t.owner === null && !t.boundTo && selected !== 'kings_landing' && freeAdults.map((f) => (
+                  <button key={f.id} onClick={() => act({ type: 'marryPolity', territory: selected, familyId: f.id })}>Marry {f.name} into House {TERRITORY[selected].house} (3 Gold, 2 Grain)</button>
+                ))}
                 {t.owner === you && t.status === 'conquered' && me.family.filter((f) => f.childRounds === 0).map((f) => (
                   <button key={f.id} onClick={() => act({ type: 'installLord', territory: selected, familyId: f.id })}>Install {f.name} as lord</button>
                 ))}
@@ -227,11 +237,57 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
           <section className="card">
             <h3>Other houses</h3>
             {myProposals.map((pr) => (
-              <p key={pr.id}>{ownerName(pr.from)} offers a {pr.kind}.{' '}
+              <p key={pr.id}>{ownerName(pr.from)} offers {pr.kind === 'betrothal'
+                ? `to betroth ${cardOf(pr.from, pr.fromCard)} to your ${cardOf(you, pr.toCard)}, with ${pr.host === you ? 'you' : 'them'} hosting the wedding (1 Gold each)`
+                : `a ${pr.kind}`}.{' '}
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: true })}>Accept</button>
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: false })}>Refuse</button></p>
             ))}
-            {others.map((p) => <HouseRow key={p.id} game={game} name={ownerName(p.id)!} id={p.id} act={act} />)}
+            {others.map((p) => <HouseRow key={p.id} game={game} you={you} name={ownerName(p.id)!} id={p.id} act={act} />)}
+          </section>
+        )}
+
+        {(myBetrothals.length > 0 || game.weddings.length > 0) && (
+          <section className="card">
+            <h3>Betrothals and weddings</h3>
+            {myBetrothals.map((b) => {
+              const wedding = game.weddings.find((w) => w.betrothalId === b.id);
+              return (
+                <div key={b.id} className="house-row">
+                  <p>{cardOf(b.host, b.hostCard)} ({ownerName(b.host)}) and {cardOf(b.guest, b.guestCard)} ({ownerName(b.guest)}):{' '}
+                    {wedding ? 'wedding at the end of this council' : b.dueSince ? (game.round > b.dueSince ? 'wedding OVERDUE' : 'wedding due this round') : 'waiting for them to come of age'}</p>
+                  {game.phase === 'council' && b.host === you && b.dueSince && !wedding && !me.usedDiplomacy && (
+                    <div className="buttons">
+                      <button onClick={() => act({ type: 'holdWedding', betrothalId: b.id })}>Hold the wedding (3 Gold, 2 Grain)</button>
+                    </div>
+                  )}
+                  {game.phase === 'council' && !wedding && <button className="link" onClick={() => act({ type: 'breakBetrothal', betrothalId: b.id })}>Break betrothal (Honour)</button>}
+                </div>
+              );
+            })}
+            {game.weddings.map((w) => {
+              const invited = w.guest === you || w.invited.includes(you);
+              const answer = w.rsvp[you] ?? 'skip';
+              return (
+                <div key={w.id} className="house-row">
+                  <p><strong>Wedding at {TERRITORY[LORDS[game.players.find((p) => p.id === w.host)!.lord].seat].name}</strong>: {cardOf(w.host, w.hostCard)} weds {cardOf(w.guest, w.guestCard)}.
+                    {w.invited.length > 0 && ` Owed guests: ${w.invited.map(ownerName).join(', ')}.`}</p>
+                  {w.host === you && canRed && (
+                    <label className="check red"><input type="checkbox" checked={w.redWedding} onChange={(e) => act({ type: 'setRedWedding', weddingId: w.id, on: e.target.checked })} />
+                      Red Wedding (secret): kill every guest. Needs 5 levies at your seat. Honour to 0, Accursed forever.</label>
+                  )}
+                  {invited && game.phase === 'council' && (
+                    <label>Send to the wedding
+                      <select value={answer} onChange={(e) => act({ type: 'rsvp', weddingId: w.id, attend: e.target.value })}>
+                        <option value="skip">Nobody{w.invited.includes(you) ? ' (−1 Honour)' : ''}</option>
+                        <option value="lord">{me.lordName} (your lord)</option>
+                        {me.family.filter((f) => f.id !== w.guestCard).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              );
+            })}
           </section>
         )}
 
@@ -241,7 +297,7 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             {game.players.map((p) => (
               <li key={p.id} className={p.out ? 'out' : ''}>
                 <span className="dot" style={{ background: LORDS[p.lord].color }} />
-                {p.name} · {LORDS[p.lord].house} · land {Object.values(game.territories).filter((x) => x.owner === p.id).length} · H{p.honour} D{p.dread}
+                {p.name} · {p.lordName}{p.marks.includes('accursed') ? ' (Accursed)' : ''} · land {Object.values(game.territories).filter((x) => x.owner === p.id).length} · H{p.honour} D{p.dread}
                 {p.ready ? ' ✓' : ''}{game.phase === 'orders' && game.ordersGiven[p.id] ? ' (orders in)' : ''}
               </li>
             ))}
@@ -259,9 +315,15 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
   );
 }
 
-function HouseRow({ game, name, id, act }: { game: GameView; name: string; id: string; act: (a: Action) => void }) {
+function HouseRow({ game, you, name, id, act }: { game: GameView; you: string; name: string; id: string; act: (a: Action) => void }) {
   const [gold, setGold] = useState(0);
   const [grain, setGrain] = useState(0);
+  const promised = (cardId: string) => game.betrothals.some((b) => b.hostCard === cardId || b.guestCard === cardId);
+  const mine = game.players.find((p) => p.id === you)!.family.filter((f) => !promised(f.id));
+  const theirs = game.players.find((p) => p.id === id)!.family.filter((f) => !promised(f.id));
+  const [myCard, setMyCard] = useState('');
+  const [theirCard, setTheirCard] = useState('');
+  const [iHost, setIHost] = useState(true);
   return (
     <div className="house-row">
       <strong>{name}</strong>
@@ -274,7 +336,23 @@ function HouseRow({ game, name, id, act }: { game: GameView; name: string; id: s
         <label>Grain <input type="number" min={0} value={grain} onChange={(e) => setGrain(Number(e.target.value))} /></label>
         <button disabled={!gold && !grain} onClick={() => { act({ type: 'trade', to: id, gold, grain }); setGold(0); setGrain(0); }}>Give</button>
       </div>
-      {game.round > 0 ? null : null}
+      {mine.length > 0 && theirs.length > 0 && (
+        <div className="buttons">
+          <select value={myCard} onChange={(e) => setMyCard(e.target.value)}>
+            <option value="">Your family…</option>
+            {mine.map((f) => <option key={f.id} value={f.id}>{f.name}{f.childRounds ? ` (${f.childRounds})` : ''}</option>)}
+          </select>
+          <select value={theirCard} onChange={(e) => setTheirCard(e.target.value)}>
+            <option value="">Theirs…</option>
+            {theirs.map((f) => <option key={f.id} value={f.id}>{f.name}{f.childRounds ? ` (${f.childRounds})` : ''}</option>)}
+          </select>
+          <select value={iHost ? 'me' : 'them'} onChange={(e) => setIHost(e.target.value === 'me')}>
+            <option value="me">You host</option>
+            <option value="them">They host</option>
+          </select>
+          <button disabled={!myCard || !theirCard} onClick={() => act({ type: 'proposeBetrothal', to: id, myCard, theirCard, iHost })}>Propose betrothal</button>
+        </div>
+      )}
     </div>
   );
 }

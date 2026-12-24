@@ -59,3 +59,6 @@ h1 { font-size: 2.4em; text-align: center; }
   .board { height: 70vh; flex: none; }
   .side { width: 100%; border-left: none; }
 }
+.small { font-size: 0.8em; font-family: Georgia, serif; }
+.accursed { color: #d24b4b; font-family: 'Thrones', Georgia, serif; margin: 4px 0; }
+label.red { color: #e07a7a; }

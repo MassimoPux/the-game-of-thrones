@@ -3,6 +3,10 @@ import {
   ROBERT_DIES_ROUND, SEA_ZONES, TERRITORIES, TERRITORY,
 } from './data';
 import { d6 } from './rng';
+import {
+  acceptBetrothal, assertFree, breakBetrothal, holdWedding, marryPolity, proposeBetrothal,
+  resolveWeddings, rsvp, setRedWedding, updateBetrothals,
+} from './weddings';
 import type {
   Action, Bond, GameState, LordId, Order, Player, TerritoryState,
 } from './types';
@@ -32,7 +36,8 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
   const state: GameState = {
     id, seed: opts.seed, round: 0, phase: 'council',
     victoryTarget: opts.victoryTarget ?? 20, robertAlive: true,
-    players: [], territories, orders: {}, agreements: [], proposals: [], log: [], winners: [], nextId: 1,
+    players: [], territories, orders: {}, agreements: [], proposals: [], betrothals: [], weddings: [],
+    log: [], winners: [], nextId: 1,
   };
   const used = new Set<LordId>();
   for (const p of players) {
@@ -40,7 +45,7 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
     used.add(p.lord);
     const lord = LORDS[p.lord];
     state.players.push({
-      id: p.id, name: p.name, lord: p.lord, gold: 5, grain: 5,
+      id: p.id, name: p.name, lord: p.lord, lordName: lord.name, marks: [], gold: 5, grain: 5,
       honour: lord.honour, dread: lord.dread,
       family: lord.family.map((f) => ({ ...f, id: newId(state, 'f') })),
       musterPool: 0, usedDiplomacy: false, ready: false, out: false,
@@ -55,7 +60,7 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
   return state;
 }
 
-function newId(state: GameState, prefix: string) {
+export function newId(state: GameState, prefix: string) {
   return `${prefix}${state.nextId++}`;
 }
 
@@ -74,8 +79,9 @@ export function player(state: GameState, id: string): Player {
 function log(state: GameState, text: string) {
   state.log.push({ round: state.round, text });
 }
+export const logEvent = log;
 
-function nameOf(state: GameState, playerId: string) {
+export function nameOf(state: GameState, playerId: string) {
   const p = player(state, playerId);
   return `${p.name} (${LORDS[p.lord].house})`;
 }
@@ -161,6 +167,33 @@ export function controls(t: TerritoryState, playerId: string) {
   return t.owner === playerId || (t.owner === null && t.boundTo === playerId);
 }
 
+/** Kill a lord or family member. A dead lord is succeeded by the eldest adult heir; with no family left the house is extinguished. */
+export function killCharacter(state: GameState, playerId: string, who: 'lord' | string, how: string) {
+  const p = player(state, playerId);
+  if (p.out) return;
+  if (who !== 'lord') {
+    const card = p.family.find((f) => f.id === who);
+    if (!card) return;
+    p.family = p.family.filter((f) => f !== card);
+    log(state, `${card.name} of ${LORDS[p.lord].house} is ${how}.`);
+    return;
+  }
+  log(state, `${p.lordName}, lord of ${LORDS[p.lord].house}, is ${how}.`);
+  const heir = p.family.find((f) => f.childRounds === 0) ?? p.family[0];
+  if (!heir) {
+    p.out = true;
+    for (const t of Object.values(state.territories)) {
+      if (t.owner === playerId) Object.assign(t, { owner: null, status: null, bond: null, boundTo: null });
+      if (t.boundTo === playerId) Object.assign(t, { boundTo: null, bond: null });
+    }
+    log(state, `House ${LORDS[p.lord].house} is extinguished. Its lands fall to their own lords.`);
+    return;
+  }
+  p.family = p.family.filter((f) => f !== heir);
+  p.lordName = heir.name;
+  log(state, `${heir.name} is now lord of ${LORDS[p.lord].house}${heir.childRounds > 0 ? ', though still a child' : ''}.`);
+}
+
 // ---------------------------------------------------------------- round flow
 
 function startRound(state: GameState) {
@@ -186,7 +219,7 @@ export function levyIncome(state: GameState, playerId: string): number {
   }
   if (state.territories[KINGS_LANDING].owner === playerId) n += 3;
   const p = player(state, playerId);
-  if (p.lord === 'renly') n += state.agreements.filter((g) => g.kind === 'alliance' && (g.a === playerId || g.b === playerId)).length;
+  if (p.lord === 'renly') n += state.agreements.filter((g) => g.kind !== 'pact' && (g.a === playerId || g.b === playerId)).length;
   return n;
 }
 
@@ -227,6 +260,7 @@ function harvest(state: GameState) {
     log(state, `${nameOf(state, p.id)} collects ${gold} Gold and ${grain} Grain, pays ${goldUpkeep} Gold and ${grainUpkeep} Grain upkeep${deserters ? `; ${deserters} levies desert` : ''}.`);
     p.musterPool = levyIncome(state, p.id);
   }
+  updateBetrothals(state);
 }
 
 function removeLevies(state: GameState, playerId: string, n: number) {
@@ -262,14 +296,44 @@ export function applyAction(state: GameState, playerId: string, action: Action):
       needPhase(state, 'council');
       const pr = state.proposals.find((x) => x.id === action.proposalId && x.to === playerId);
       if (!pr) throw new RuleError('No such proposal');
+      if (pr.kind === 'betrothal') {
+        if (action.accept) acceptBetrothal(state, pr);
+        state.proposals = state.proposals.filter((x) => x !== pr);
+        if (!action.accept) log(state, `${nameOf(state, playerId)} refuses the betrothal offered by ${nameOf(state, pr.from)}.`);
+        return;
+      }
       state.proposals = state.proposals.filter((x) => x !== pr);
       if (action.accept) {
         state.agreements = state.agreements.filter((g) => !((g.a === pr.from && g.b === pr.to) || (g.a === pr.to && g.b === pr.from)));
-        state.agreements.push({ id: newId(state, 'a'), kind: pr.kind, a: pr.from, b: pr.to, expires: pr.kind === 'pact' ? state.round + 2 : null });
+        state.agreements.push({ id: newId(state, 'a'), kind: pr.kind as 'pact' | 'alliance', a: pr.from, b: pr.to, expires: pr.kind === 'pact' ? state.round + 2 : null });
       }
       log(state, `${nameOf(state, playerId)} ${action.accept ? 'accepts' : 'refuses'} the ${pr.kind} with ${nameOf(state, pr.from)}.`);
       return;
     }
+    case 'proposeBetrothal':
+      needPhase(state, 'council');
+      proposeBetrothal(state, p, action.to, action.myCard, action.theirCard, action.iHost);
+      return;
+    case 'breakBetrothal':
+      needPhase(state, 'council');
+      breakBetrothal(state, p, action.betrothalId);
+      return;
+    case 'setRedWedding':
+      needPhase(state, 'council');
+      setRedWedding(state, p, action.weddingId, action.on);
+      return;
+    case 'rsvp':
+      needPhase(state, 'council');
+      rsvp(state, p, action.weddingId, action.attend);
+      return;
+    case 'holdWedding':
+    case 'marryPolity':
+      needPhase(state, 'council');
+      if (p.usedDiplomacy) throw new RuleError('You have already used your diplomacy action this round');
+      if (action.type === 'holdWedding') holdWedding(state, p, action.betrothalId, !!action.redWedding);
+      else marryPolity(state, p, action.territory, action.familyId);
+      p.usedDiplomacy = true;
+      return;
     case 'trade': {
       needPhase(state, 'council');
       const to = player(state, action.to);
@@ -364,8 +428,8 @@ function diplomacy(state: GameState, p: Player, action: Extract<Action, { territ
     }
     case 'installLord': {
       if (t.owner !== p.id || t.status !== 'conquered') throw new RuleError(`You can only install a lord in land you conquered`);
-      const card = p.family.find((f) => f.id === action.familyId);
-      if (!card) throw new RuleError('Choose one of your family members');
+      assertFree(state, p, action.familyId);
+      const card = p.family.find((f) => f.id === action.familyId)!;
       if (card.childRounds > 0) throw new RuleError(`${card.name} is still a child`);
       pay(p, 1);
       p.family = p.family.filter((f) => f !== card);
@@ -416,7 +480,7 @@ function validateOrders(state: GameState, p: Player, orders: Order[]) {
 
 function advance(state: GameState) {
   for (const p of state.players) p.ready = false;
-  if (state.phase === 'council') { state.phase = 'muster'; state.proposals = []; return; }
+  if (state.phase === 'council') { resolveWeddings(state); state.phase = 'muster'; state.proposals = []; return; }
   if (state.phase === 'muster') { state.phase = 'orders'; return; }
   if (state.phase === 'orders') {
     resolveOrders(state);
@@ -595,15 +659,21 @@ function resolveOrders(state: GameState) {
 function checkBetrayal(state: GameState, attacker: string, t: TerritoryState) {
   const victim = t.owner ?? t.boundTo;
   if (!victim || victim === attacker) return;
-  const g = state.agreements.find((x) => (x.a === attacker && x.b === victim) || (x.a === victim && x.b === attacker));
-  if (!g) return;
-  state.agreements = state.agreements.filter((x) => x !== g);
+  const between = (a: string, b: string) => (a === attacker && b === victim) || (a === victim && b === attacker);
   const v = player(state, victim);
-  const fairGame = v.dread > v.honour; // anyone may break faith with a feared lord
-  if (fairGame) {
-    log(state, `${nameOf(state, attacker)} breaks the ${g.kind} with ${nameOf(state, victim)}, who is too feared to be pitied.`);
-  } else {
-    changeHonour(state, attacker, -2, `breaking the ${g.kind} with ${nameOf(state, victim)}`);
+  // Anyone may break faith with a feared or Accursed lord.
+  const fairGame = v.dread > v.honour || v.marks.includes('accursed');
+  const g = state.agreements.find((x) => between(x.a, x.b));
+  if (g) {
+    state.agreements = state.agreements.filter((x) => x !== g);
+    if (fairGame) log(state, `${nameOf(state, attacker)} breaks the ${g.kind} with ${nameOf(state, victim)}, who is too ${v.marks.includes('accursed') ? 'cursed' : 'feared'} to be pitied.`);
+    else changeHonour(state, attacker, g.kind === 'marriage' ? -3 : -2, `breaking the ${g.kind} with ${nameOf(state, victim)}`);
+  }
+  const promised = state.betrothals.filter((b) => between(b.host, b.guest));
+  if (promised.length) {
+    state.betrothals = state.betrothals.filter((b) => !promised.includes(b));
+    if (fairGame) log(state, `The betrothal between ${nameOf(state, attacker)} and ${nameOf(state, victim)} ends in war.`);
+    else changeHonour(state, attacker, -1, `attacking a betrothed house`);
   }
 }
 
@@ -628,9 +698,10 @@ function checkVictory(state: GameState) {
 
 /** What one player may see: everything except other players' secret orders. */
 export function viewFor(state: GameState, playerId: string | null) {
-  const { seed: _seed, orders, ...rest } = state;
+  const { seed: _seed, orders, weddings, ...rest } = state;
   return {
     ...rest,
+    weddings: weddings.map((w) => (w.host === playerId ? w : { ...w, redWedding: false })),
     myOrders: playerId ? orders[playerId] ?? [] : [],
     ordersGiven: Object.fromEntries(state.players.map((p) => [p.id, (orders[p.id]?.length ?? 0) > 0])),
     levyIncome: Object.fromEntries(state.players.map((p) => [p.id, levyIncome(state, p.id)])),

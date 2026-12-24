@@ -1,4 +1,4 @@
-# Ravens and Crowns
+# The Game Of Thrones
 
 A Risk-style online game of war and politics in Westeros, for 2 to 11 players. Private fan project, not for distribution.
 
@@ -36,6 +36,14 @@ npm run typecheck
 
 Win by holding King's Landing plus the chosen number of territories (15, 20, 25 or 30) at the end of a round.
 
+## Marriages
+
+- **Betrothals** pair a family member from each house (1 Gold each). Children count down to coming of age; once both are adults the host must hold the wedding, losing 1 Honour each round it's late. Breaking a betrothal, or attacking your betrothed house, costs Honour.
+- **Weddings** (diplomacy action, 3 Gold + 2 Grain at the host's seat) resolve at the end of the council. Allies of either house are owed an invitation and lose 1 Honour if they send nobody. A sealed marriage is a permanent alliance and the spouse leaves their family for the host's.
+- **Marrying into a neutral house** (diplomacy action, 3 Gold + 2 Grain) binds it to you by kinship, even if you're feared.
+- **The Red Wedding** is a secret option for the host (never Oathbound or Just lords). With 5+ levies at the seat, every guest at the feast dies, including any lord who came. The host's Honour drops to 0, they gain Dread and the permanent Accursed mark: anyone may break faith with them without shame, and no one owes their weddings again.
+- **Succession:** when a lord dies, the eldest adult family member takes over. A house with nobody left is extinguished and its lands go neutral.
+
 ## Not built yet
 
-Betrothals, weddings and the Red Wedding; vassal players and rebellion; family members leading armies, capture and succession; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
+Vassal players and rebellion; family members leading armies, capture and succession; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.

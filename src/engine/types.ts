@@ -19,6 +19,10 @@ export interface Player {
   id: string;
   name: string;
   lord: LordId;
+  /** The character currently leading the house (changes on succession). */
+  lordName: string;
+  /** Permanent marks such as 'accursed'. */
+  marks: string[];
   gold: number;
   grain: number;
   honour: number;
@@ -57,7 +61,8 @@ export type Order =
 
 export interface Agreement {
   id: string;
-  kind: 'pact' | 'alliance';
+  /** A marriage is a permanent alliance sealed by a wedding. */
+  kind: 'pact' | 'alliance' | 'marriage';
   a: string;
   b: string;
   /** Round after which a pact expires. Alliances never expire. */
@@ -66,9 +71,40 @@ export interface Agreement {
 
 export interface Proposal {
   id: string;
-  kind: 'pact' | 'alliance';
+  kind: 'pact' | 'alliance' | 'betrothal';
   from: string;
   to: string;
+  /** Betrothals only: the proposer's and the recipient's family cards, and who hosts the wedding. */
+  fromCard?: string;
+  toCard?: string;
+  host?: string;
+}
+
+export interface Betrothal {
+  id: string;
+  host: string;
+  hostCard: string;
+  guest: string;
+  guestCard: string;
+  /** Round in which the wedding fell due (both of age), or null while either is a child. */
+  dueSince: number | null;
+}
+
+/** Who a guest sends to a wedding: their lord, a family card id, or nobody. */
+export type Attendance = 'lord' | 'skip' | string;
+
+export interface Wedding {
+  id: string;
+  betrothalId: string;
+  host: string;
+  guest: string;
+  hostCard: string;
+  guestCard: string;
+  /** Players who owe attendance (allies of either house). */
+  invited: string[];
+  rsvp: Record<string, Attendance>;
+  /** Secret: only the host can see this. */
+  redWedding: boolean;
 }
 
 export interface LogEntry {
@@ -89,6 +125,8 @@ export interface GameState {
   orders: Record<string, Order[]>;
   agreements: Agreement[];
   proposals: Proposal[];
+  betrothals: Betrothal[];
+  weddings: Wedding[];
   log: LogEntry[];
   winners: string[];
   nextId: number;
@@ -103,6 +141,12 @@ export type Action =
   | { type: 'installLord'; territory: string; familyId: string }
   | { type: 'raze'; territory: string }
   | { type: 'propose'; kind: 'pact' | 'alliance'; to: string }
+  | { type: 'proposeBetrothal'; to: string; myCard: string; theirCard: string; iHost: boolean }
+  | { type: 'breakBetrothal'; betrothalId: string }
+  | { type: 'holdWedding'; betrothalId: string; redWedding?: boolean }
+  | { type: 'setRedWedding'; weddingId: string; on: boolean }
+  | { type: 'rsvp'; weddingId: string; attend: Attendance }
+  | { type: 'marryPolity'; territory: string; familyId: string }
   | { type: 'answer'; proposalId: string; accept: boolean }
   | { type: 'trade'; to: string; gold: number; grain: number }
   // muster
