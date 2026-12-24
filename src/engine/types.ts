@@ -21,6 +21,10 @@ export interface Player {
   lord: LordId;
   /** The character currently leading the house (changes on succession). */
   lordName: string;
+  /** Where each character stands: 'lord' or a family card id → territory id. */
+  locations: Record<string, string>;
+  /** True while the ruling lord is someone's captive. */
+  lordCaptive: boolean;
   /** The player this house is sworn to, if any. */
   liege: string | null;
   /** Permanent marks such as 'accursed'. */
@@ -57,7 +61,7 @@ export interface TerritoryState {
 }
 
 export type Order =
-  | { kind: 'march'; from: string; to: string; count: number }
+  | { kind: 'march'; from: string; to: string; count: number; commander?: string }
   | { kind: 'raid'; from: string; to: string }
   | { kind: 'hold'; from: string };
 
@@ -73,7 +77,10 @@ export interface Agreement {
 
 export interface Proposal {
   id: string;
-  kind: 'pact' | 'alliance' | 'betrothal' | 'fealty';
+  kind: 'pact' | 'alliance' | 'betrothal' | 'fealty' | 'ransom';
+  /** Ransom only: the captive and the price. */
+  captive?: string;
+  gold?: number;
   /** Fealty only: who would become the vassal. */
   vassal?: string;
   from: string;
@@ -82,6 +89,19 @@ export interface Proposal {
   fromCard?: string;
   toCard?: string;
   host?: string;
+}
+
+export interface Captive {
+  id: string;
+  /** The house the captive belongs to. */
+  house: string;
+  heldBy: string;
+  /** A hostage (ward) rather than a prisoner of war: killing one is a worse crime. */
+  hostage: boolean;
+  name: string;
+  isLord: boolean;
+  /** The family card, kept so it can return home. Null for a captive lord. */
+  card: FamilyCard | null;
 }
 
 export interface Betrothal {
@@ -132,6 +152,7 @@ export interface GameState {
   betrothals: Betrothal[];
   weddings: Wedding[];
   /** Lords whose seat just fell, who may bend the knee to the conqueror to get it back. */
+  captives: Captive[];
   yieldOffers: { player: string; to: string; seat: string; round: number }[];
   log: LogEntry[];
   winners: string[];
@@ -151,6 +172,10 @@ export type Action =
   | { type: 'breakBetrothal'; betrothalId: string }
   | { type: 'proposeFealty'; to: string; iBend: boolean }
   | { type: 'rebel' }
+  | { type: 'executeCaptive'; captiveId: string }
+  | { type: 'releaseCaptive'; captiveId: string }
+  | { type: 'offerRansom'; captiveId: string; gold: number }
+  | { type: 'installCaptive'; territory: string; captiveId: string }
   | { type: 'grantLand'; territory: string; vassal: string }
   | { type: 'holdWedding'; betrothalId: string; redWedding?: boolean }
   | { type: 'setRedWedding'; weddingId: string; on: boolean }

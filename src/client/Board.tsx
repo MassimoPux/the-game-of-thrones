@@ -62,6 +62,9 @@ export function Board({ game, you, selected, draftOrders, onSelect }: Props) {
             {t.status === 'conquered' && <circle cx={x + 17} cy={y - 17} r={5} fill="#b33" stroke="#222" />}
             {def.notes.includes('seat') && <rect x={x - 5} y={y - 31} width={10} height={6} fill="#f2e3b3" />}
             <text x={x} y={y + 6} className="levies">{t.levies}</text>
+            {game.players.filter((p) => !p.out && Object.values(p.locations).includes(def.id)).map((p, i) => (
+              <text key={p.id} x={x - 24 - i * 12} y={y - 14} className="crown" fill={LORDS[p.lord].color}>♚</text>
+            ))}
             <text x={x} y={y + 38} className="tname">{TERRITORY[def.id].name}</text>
           </g>
         );

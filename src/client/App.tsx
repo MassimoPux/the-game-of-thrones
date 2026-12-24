@@ -114,6 +114,8 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
   const [from, setFrom] = useState<string | null>(null);
   const [draft, setDraft] = useState<Order[]>(game.myOrders);
   const [count, setCount] = useState(1);
+  const [commander, setCommander] = useState('');
+  const [ransom, setRansom] = useState(3);
 
   useEffect(() => { setDraft(game.myOrders); setFrom(null); }, [game.round, game.phase]);
 
@@ -129,6 +131,12 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
   };
   const maxFrom = (id: string) => (banners(id) ? Math.floor(game.territories[id].levies / 2) : game.territories[id].levies) - committed(id);
   const myYield = game.yieldOffers.find((y) => y.player === you);
+  const placeOf = (who: string) => (me.locations[who] ? TERRITORY[me.locations[who]].name : 'large');
+  const leadersAt = (id: string) => Object.entries(me.locations)
+    .filter(([who, at]) => at === id && (who === 'lord' || me.family.some((f) => f.id === who && f.childRounds === 0)))
+    .map(([who]) => who);
+  const whoName = (who: string) => (who === 'lord' ? me.lordName : me.family.find((f) => f.id === who)?.name ?? '?');
+  const myCaptives = game.captives.filter((c) => c.heldBy === you);
   const committed = (id: string) => draft.filter((o) => o.kind === 'march' && o.from === id).reduce((n, o) => n + (o.kind === 'march' ? o.count : 0), 0);
 
   const onSelect = (id: string) => {
@@ -171,7 +179,9 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             <span>Gold {me.gold}</span><span>Grain {me.grain}</span><span>Honour {me.honour}</span><span>Dread {me.dread}</span>
             <span>Realm {game.realm[you]}/{game.victoryTarget}</span>
           </div>
-          <p className="muted small">Family: {me.family.length ? me.family.map((f) => `${f.name}${f.childRounds ? ` (of age in ${f.childRounds})` : ''}${promised(f.id) ? ' (betrothed)' : ''}`).join(', ') : 'none'}</p>
+          <p className="muted small">{me.lordCaptive ? `${me.lordName} is a captive of ${ownerName(game.captives.find((c) => c.house === you && c.isLord)?.heldBy ?? null)}` : `${me.lordName} is at ${placeOf('lord')}`}.
+            {' '}Family: {me.family.length ? me.family.map((f) => `${f.name}${f.childRounds ? ` (of age in ${f.childRounds})` : ''}${promised(f.id) ? ', betrothed' : ''} at ${placeOf(f.id)}`).join('; ') : 'none'}.
+            {game.captives.filter((c) => c.house === you && !c.isLord).map((c) => ` ${c.name} is held by ${ownerName(c.heldBy)}.`).join('')}</p>
         </header>
 
         <section className="card">
@@ -211,6 +221,9 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
                 {t.owner === you && <button onClick={() => act({ type: 'raze', territory: selected })}>Raze (+3 Gold, +Dread)</button>}
               </div>
             )}
+            {game.phase === 'council' && !me.usedDiplomacy && t.owner === you && t.status === 'conquered' && myCaptives.filter((c) => !c.isLord).map((c) => (
+              <button key={c.id} onClick={() => act({ type: 'installCaptive', territory: selected, captiveId: c.id })}>Make captive {c.name} lord here (1 Gold, bound by fear)</button>
+            ))}
             {game.phase === 'council' && t.owner === you && t.status === 'conquered' && myVassals.map((v) => (
               <button key={v.id} onClick={() => act({ type: 'grantLand', territory: selected, vassal: v.id })}>Grant to {v.name} ({LORDS[v.lord].house})</button>
             ))}
@@ -219,7 +232,15 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
               <div className="buttons">
                 <p>From {TERRITORY[from].name} to {TERRITORY[selected].name}:</p>
                 <label>Levies <input type="number" min={1} max={maxFrom(from)} value={count} onChange={(e) => setCount(Number(e.target.value))} /></label>
-                <button onClick={() => { setDraft([...draft, { kind: 'march', from, to: selected, count }]); setFrom(null); }}>March</button>
+                {!banners(from) && leadersAt(from).length > 0 && (
+                  <label>Led by
+                    <select value={commander} onChange={(e) => setCommander(e.target.value)}>
+                      <option value="">Nobody</option>
+                      {leadersAt(from).filter((w) => !draft.some((o) => o.kind === 'march' && o.commander === w)).map((w) => <option key={w} value={w}>{whoName(w)} (+1 die)</option>)}
+                    </select>
+                  </label>
+                )}
+                <button onClick={() => { setDraft([...draft, { kind: 'march', from, to: selected, count, ...(commander && !banners(from) ? { commander } : {}) }]); setFrom(null); setCommander(''); }}>March</button>
                 {!banners(from) && <button onClick={() => { setDraft([...draft, { kind: 'raid', from, to: selected }]); setFrom(null); }}>Raid</button>}
               </div>
             )}
@@ -240,7 +261,7 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             <ul>
               {draft.map((o, i) => (
                 <li key={i}>
-                  {o.kind === 'hold' ? `${TERRITORY[o.from].name} holds` : o.kind === 'raid' ? `${TERRITORY[o.from].name} raids ${TERRITORY[o.to].name}` : `${o.count} from ${TERRITORY[o.from].name} march on ${TERRITORY[o.to].name}`}
+                  {o.kind === 'hold' ? `${TERRITORY[o.from].name} holds` : o.kind === 'raid' ? `${TERRITORY[o.from].name} raids ${TERRITORY[o.to].name}` : `${o.count} from ${TERRITORY[o.from].name} march on ${TERRITORY[o.to].name}${o.commander ? `, led by ${whoName(o.commander)}` : ''}`}
                   {' '}<button className="link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>remove</button>
                 </li>
               ))}
@@ -256,12 +277,33 @@ function GameScreen({ game, you, act, leave }: { game: GameView; you: string; ac
             {myProposals.map((pr) => (
               <p key={pr.id}>{ownerName(pr.from)} offers {pr.kind === 'betrothal'
                 ? `to betroth ${cardOf(pr.from, pr.fromCard)} to your ${cardOf(you, pr.toCard)}, with ${pr.host === you ? 'you' : 'them'} hosting the wedding (1 Gold each)`
+                : pr.kind === 'ransom' ? `to free ${game.captives.find((c) => c.id === pr.captive)?.name ?? 'a captive'} for ${pr.gold} Gold`
                 : pr.kind === 'fealty' ? (pr.vassal === you ? 'to take you as their sworn vassal (you would bend the knee)' : 'to bend the knee to you as your vassal')
                 : `a ${pr.kind}`}.{' '}
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: true })}>Accept</button>
                 <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: false })}>Refuse</button></p>
             ))}
             {others.map((p) => <HouseRow key={p.id} game={game} you={you} name={ownerName(p.id)!} id={p.id} act={act} />)}
+          </section>
+        )}
+
+        {myCaptives.length > 0 && (
+          <section className="card">
+            <h3>Your captives</h3>
+            {myCaptives.map((c) => (
+              <div key={c.id} className="house-row">
+                <p>{c.name} of {ownerName(c.house)}{c.isLord ? ', their ruling lord' : ''}{c.hostage ? ' (a hostage in your care)' : ''}</p>
+                {game.phase === 'council' && (
+                  <div className="buttons">
+                    <button onClick={() => act({ type: 'releaseCaptive', captiveId: c.id })}>Release (+1 Honour)</button>
+                    <button onClick={() => act({ type: 'executeCaptive', captiveId: c.id })}>Execute ({c.hostage ? '−2 Honour, +2 Dread' : '−1 Honour, +1 Dread'})</button>
+                    <label>Ransom for <input type="number" min={1} value={ransom} onChange={(e) => setRansom(Number(e.target.value))} /> Gold</label>
+                    <button onClick={() => act({ type: 'offerRansom', captiveId: c.id, gold: ransom })}>Offer</button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {game.phase === 'council' && <p className="muted small">To make a captive a lord, click land you conquered.</p>}
           </section>
         )}
 

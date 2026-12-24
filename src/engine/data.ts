@@ -105,7 +105,7 @@ export const LORDS: Record<LordId, LordDef> = {
     liegeOf: 'iron_islands', fleet: true, claimant: false,
     family: [fam('Asha'), fam('Victarion'), fam('Euron')],
     perk: 'Fleet: moves by sea. Raids take double loot.',
-    drawback: 'Heir Theon is a hostage at Winterfell (not in his family deck).',
+    drawback: 'Heir Theon starts as a hostage at Winterfell if Eddard Stark is in the game.',
   },
   lannister: {
     id: 'lannister', name: 'Tywin Lannister', house: 'Lannister', color: '#c9a227', temperament: 'ruthless',
@@ -148,5 +148,8 @@ export const LORDS: Record<LordId, LordDef> = {
     drawback: "Can't march outside Dorne in rounds 1 and 2.",
   },
 };
+
+/** Theon Greyjoy: Ned's ward if Stark is in the game, otherwise at home on Pyke. */
+export const THEON = { name: 'Theon', childRounds: 0 };
 
 export const LORD_IDS = Object.keys(LORDS) as LordId[];

@@ -1,5 +1,5 @@
 import {
-  DEFENCE_BONUS, FLEET_TERRITORIES, GOLD_MINES, KINGS_LANDING, LORDS, REGION_BONUS,
+  DEFENCE_BONUS, FLEET_TERRITORIES, THEON, GOLD_MINES, KINGS_LANDING, LORDS, REGION_BONUS,
   ROBERT_DIES_ROUND, SEA_ZONES, TERRITORIES, TERRITORY,
 } from './data';
 import { d6 } from './rng';
@@ -11,6 +11,10 @@ import {
   acceptFealty, bannerShare, installVassalPlayer, payTribute, proposeFealty, realmSize, rebel,
   releaseByBetrayal, sameRealm, seatOf,
 } from './vassals';
+import {
+  acceptRansom, assertCanLead, capture, charactersAt, commandBonus, executeCaptive, fate, flee,
+  freeOrphanedCaptives, installCaptive, offerRansom, releaseCaptive,
+} from './characters';
 import type {
   Action, Bond, GameState, LordId, Order, Player, TerritoryState,
 } from './types';
@@ -40,7 +44,7 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
   const state: GameState = {
     id, seed: opts.seed, round: 0, phase: 'council',
     victoryTarget: opts.victoryTarget ?? 20, robertAlive: true,
-    players: [], territories, orders: {}, agreements: [], proposals: [], betrothals: [], weddings: [], yieldOffers: [],
+    players: [], territories, orders: {}, agreements: [], proposals: [], betrothals: [], weddings: [], yieldOffers: [], captives: [],
     log: [], winners: [], nextId: 1,
   };
   const used = new Set<LordId>();
@@ -49,16 +53,26 @@ export function createGame(id: string, players: NewPlayer[], opts: { seed: numbe
     used.add(p.lord);
     const lord = LORDS[p.lord];
     state.players.push({
-      id: p.id, name: p.name, lord: p.lord, lordName: lord.name, liege: null, marks: [], gold: 5, grain: 5,
+      id: p.id, name: p.name, lord: p.lord, lordName: lord.name, liege: null, marks: [], locations: {}, lordCaptive: false, gold: 5, grain: 5,
       honour: lord.honour, dread: lord.dread,
       family: lord.family.map((f) => ({ ...f, id: newId(state, 'f') })),
       musterPool: 0, usedDiplomacy: false, ready: false, out: false,
     });
+    const added = state.players[state.players.length - 1];
+    added.locations = Object.fromEntries([['lord', lord.seat], ...added.family.map((f) => [f.id, lord.seat])]);
     const seat = territories[lord.seat];
     Object.assign(seat, { owner: p.id, status: 'core', bond: null, levies: lord.seatLevies });
     for (const v of lord.vassals) {
       Object.assign(territories[v], { owner: p.id, status: 'vassal', bond: bestBondFor(lord.honour, lord.dread), levies: VASSAL_LEVIES });
     }
+  }
+  const greyjoy = state.players.find((p) => p.lord === 'greyjoy');
+  const stark = state.players.find((p) => p.lord === 'stark');
+  if (greyjoy) {
+    const theon = { ...THEON, id: newId(state, 'f') };
+    greyjoy.family.unshift(theon);
+    greyjoy.locations[theon.id] = LORDS.greyjoy.seat;
+    if (stark) capture(state, greyjoy, theon.id, stark.id, true);
   }
   startRound(state);
   return state;
@@ -179,6 +193,7 @@ export function killCharacter(state: GameState, playerId: string, who: 'lord' | 
     const card = p.family.find((f) => f.id === who);
     if (!card) return;
     p.family = p.family.filter((f) => f !== card);
+    delete p.locations[who];
     log(state, `${card.name} of ${LORDS[p.lord].house} is ${how}.`);
     return;
   }
@@ -195,6 +210,11 @@ export function killCharacter(state: GameState, playerId: string, who: 'lord' | 
   }
   p.family = p.family.filter((f) => f !== heir);
   p.lordName = heir.name;
+  p.lordCaptive = false;
+  if (p.locations[heir.id]) p.locations.lord = p.locations[heir.id];
+  else delete p.locations.lord;
+  delete p.locations[heir.id];
+  if (!p.locations.lord) flee(state, p, 'lord');
   log(state, `${heir.name} is now lord of ${LORDS[p.lord].house}${heir.childRounds > 0 ? ', though still a child' : ''}.`);
 }
 
@@ -279,6 +299,15 @@ function removeLevies(state: GameState, playerId: string, n: number) {
 // ---------------------------------------------------------------- actions
 
 export function applyAction(state: GameState, playerId: string, action: Action): void {
+  applyInner(state, playerId, action);
+  for (const p of state.players) {
+    for (const who of Object.keys(p.locations)) {
+      if (who !== 'lord' && !p.family.some((f) => f.id === who)) delete p.locations[who];
+    }
+  }
+}
+
+function applyInner(state: GameState, playerId: string, action: Action): void {
   if (state.phase === 'ended') throw new RuleError('The game is over');
   const p = player(state, playerId);
   if (p.out) throw new RuleError('Your house is out of the game');
@@ -302,6 +331,12 @@ export function applyAction(state: GameState, playerId: string, action: Action):
       needPhase(state, 'council');
       const pr = state.proposals.find((x) => x.id === action.proposalId && x.to === playerId);
       if (!pr) throw new RuleError('No such proposal');
+      if (pr.kind === 'ransom') {
+        if (action.accept) acceptRansom(state, pr);
+        else log(state, `${nameOf(state, playerId)} refuses to pay the ransom.`);
+        state.proposals = state.proposals.filter((x) => x !== pr);
+        return;
+      }
       if (pr.kind === 'fealty') {
         state.proposals = state.proposals.filter((x) => x !== pr);
         if (action.accept) acceptFealty(state, pr);
@@ -333,6 +368,25 @@ export function applyAction(state: GameState, playerId: string, action: Action):
     case 'proposeFealty':
       needPhase(state, 'council');
       proposeFealty(state, p, action.to, action.iBend);
+      return;
+    case 'executeCaptive':
+      needPhase(state, 'council');
+      executeCaptive(state, p, action.captiveId);
+      return;
+    case 'releaseCaptive':
+      needPhase(state, 'council');
+      releaseCaptive(state, p, action.captiveId);
+      return;
+    case 'offerRansom':
+      needPhase(state, 'council');
+      offerRansom(state, p, action.captiveId, action.gold);
+      return;
+    case 'installCaptive':
+      needPhase(state, 'council');
+      if (p.usedDiplomacy) throw new RuleError('You have already used your diplomacy action this round');
+      pay(p, 1);
+      installCaptive(state, p, action.territory, action.captiveId);
+      p.usedDiplomacy = true;
       return;
     case 'rebel':
       needPhase(state, 'council');
@@ -481,6 +535,7 @@ function pay(p: Player, gold: number) {
 function validateOrders(state: GameState, p: Player, orders: Order[]) {
   const committed: Record<string, number> = {};
   const used = new Set<string>();
+  const leaders = new Set<string>();
   for (const o of orders) {
     const from = state.territories[o.from];
     const banners = !!from && callsBanners(state, p, from);
@@ -496,6 +551,12 @@ function validateOrders(state: GameState, p: Player, orders: Order[]) {
     if (o.kind === 'raid' && from.levies < 1) throw new RuleError('Raiding needs at least 1 levy');
     if (o.kind === 'march') {
       if (!Number.isInteger(o.count) || o.count < 1) throw new RuleError('March at least 1 levy');
+      if (o.commander) {
+        if (banners) throw new RuleError("Your vassal's levies march under their own banners");
+        if (leaders.has(o.commander)) throw new RuleError('A commander can only lead one army');
+        leaders.add(o.commander);
+        assertCanLead(p, o.commander, o.from);
+      }
       committed[o.from] = (committed[o.from] ?? 0) + o.count;
       if (banners && committed[o.from] > bannerShare(from.levies)) throw new RuleError(`You can call at most half of ${tName(o.from)}'s levies`);
       if (committed[o.from] > from.levies) throw new RuleError(`${tName(o.from)} only has ${from.levies} levies`);
@@ -521,12 +582,12 @@ function advance(state: GameState) {
   }
 }
 
-interface Army { owner: string; from: string; to: string; count: number }
+interface Army { owner: string; from: string; to: string; count: number; commander?: string }
 
 export interface BattleResult { attackerLeft: number; defenderLeft: number; attackerWon: boolean }
 
 /** Risk dice until the defender is wiped out or the attacker has lost half its army. */
-export function fight(state: GameState, attackers: number, defenders: number, opts: { defBonus?: number; attackerDiceMalus?: number } = {}): BattleResult {
+export function fight(state: GameState, attackers: number, defenders: number, opts: { defBonus?: number; attBonus?: number; attackerDiceMalus?: number } = {}): BattleResult {
   const start = attackers;
   const retreatAt = start - Math.ceil(start / 2);
   let a = attackers, d = defenders;
@@ -536,6 +597,7 @@ export function fight(state: GameState, attackers: number, defenders: number, op
     const ar = Array.from({ length: ad }, () => d6(state)).sort((x, y) => y - x);
     const dr = Array.from({ length: dd }, () => d6(state)).sort((x, y) => y - x);
     dr[0] += opts.defBonus ?? 0;
+    ar[0] += opts.attBonus ?? 0;
     for (let i = 0; i < Math.min(ad, dd); i++) {
       if (ar[i] > dr[i]) d -= 1; else a -= 1;
     }
@@ -547,7 +609,10 @@ function revealOrders(state: GameState) {
   for (const p of state.players) {
     const orders = state.orders[p.id] ?? [];
     for (const o of orders) {
-      if (o.kind === 'march') log(state, `${nameOf(state, p.id)}: ${o.count} from ${tName(o.from)} march on ${tName(o.to)}.`);
+      if (o.kind === 'march') {
+        const lead = o.commander ? (o.commander === 'lord' ? p.lordName : p.family.find((f) => f.id === o.commander)?.name) : null;
+        log(state, `${nameOf(state, p.id)}: ${o.count} from ${tName(o.from)} march on ${tName(o.to)}${lead ? `, led by ${lead}` : ''}.`);
+      }
       if (o.kind === 'raid') log(state, `${nameOf(state, p.id)}: ${tName(o.from)} raids ${tName(o.to)}.`);
     }
   }
@@ -584,7 +649,9 @@ function resolveOrders(state: GameState) {
         const count = Math.min(o.count, from.levies);
         if (count < 1) continue;
         from.levies -= count;
-        armies.push({ owner: p.id, from: o.from, to: o.to, count });
+        const commander = o.commander && p.locations[o.commander] === o.from ? o.commander : undefined;
+        if (commander) delete p.locations[commander];
+        armies.push({ owner: p.id, from: o.from, to: o.to, count, commander });
       }
     }
   }
@@ -628,9 +695,16 @@ function resolveOrders(state: GameState) {
         big.count = r.attackerLeft; small.count = r.defenderLeft;
         log(state, `Armies of ${nameOf(state, big.owner)} and ${nameOf(state, small.owner)} clash between ${tName(x.from)} and ${tName(y.from)}.`);
         const loser = r.attackerWon ? small : big;
+        const winner = loser === big ? small : big;
         losers.add(loser.owner);
         // the loser falls back home
         state.territories[loser.from].levies += loser.count;
+        if (loser.commander) {
+          const lp = player(state, loser.owner);
+          if (loser.count > 0) lp.locations[loser.commander] = loser.from;
+          else fate(state, lp, loser.commander, loser.from, winner.owner);
+          loser.commander = undefined;
+        }
         loser.count = 0;
       }
     }
@@ -657,16 +731,23 @@ function resolveOrders(state: GameState) {
     const t = state.territories[target];
     const incoming = armies.filter((a) => a.to === target && a.count > 0).sort((a, b) => b.count - a.count);
     for (const a of incoming) {
-      if (controls(t, a.owner) || sameRealm(state, a.owner, t)) { t.levies += a.count; continue; }
+      const ap = player(state, a.owner);
+      if (controls(t, a.owner) || sameRealm(state, a.owner, t)) {
+        t.levies += a.count;
+        if (a.commander) { ap.locations[a.commander] = target; a.commander = undefined; }
+        continue;
+      }
       checkBetrayal(state, a.owner, t);
       checkRebellion(state, a.owner, t);
       const defender = t.owner ?? t.boundTo;
       let won = t.levies === 0;
       let left = a.count;
       if (!won) {
-        const defBonus = Math.min(2, (DEFENCE_BONUS[t.id] ?? 0) + (holding.has(t.id) ? 1 : 0));
+        const dp = t.owner ? player(state, t.owner) : null;
+        const defLed = commandBonus(dp, !!dp && charactersAt(dp, t.id).length > 0);
+        const defBonus = Math.min(2, (DEFENCE_BONUS[t.id] ?? 0) + (holding.has(t.id) ? 1 : 0)) + defLed;
         const dorne = TERRITORY[t.id].region === 'dorne' && state.players.some((p) => p.lord === 'martell' && p.id === t.owner && state.territories.sunspear.owner === p.id);
-        const r = fight(state, a.count, t.levies, { defBonus, attackerDiceMalus: dorne ? 1 : 0 });
+        const r = fight(state, a.count, t.levies, { defBonus, attBonus: commandBonus(ap, !!a.commander), attackerDiceMalus: dorne ? 1 : 0 });
         t.levies = r.defenderLeft; left = r.attackerLeft; won = r.attackerWon;
         log(state, `Battle at ${tName(t.id)}: ${nameOf(state, a.owner)} ${won ? 'wins' : 'is thrown back'} (${a.count} → ${left} vs ${r.defenderLeft} left).`);
       } else {
@@ -680,12 +761,22 @@ function resolveOrders(state: GameState) {
           state.yieldOffers.push({ player: fallenLord.id, to: a.owner, seat: t.id, round: state.round + 1 });
           log(state, `${nameOf(state, fallenLord.id)} may bend the knee to ${nameOf(state, a.owner)} next council to win ${tName(t.id)} back.`);
         }
+        const caught = fallenLord ? charactersAt(fallenLord, t.id) : [];
         Object.assign(t, { owner: a.owner, status: 'conquered', bond: null, boundTo: null, levies: left });
         holding.delete(t.id);
+        if (a.commander) { ap.locations[a.commander] = target; a.commander = undefined; }
+        for (const who of caught) fate(state, fallenLord!, who, t.id, a.owner);
       } else {
         losers.add(a.owner);
         const home = state.territories[a.from];
-        if (controls(home, a.owner) || sameRealm(state, a.owner, home)) home.levies += left;
+        const safeHome = controls(home, a.owner) || sameRealm(state, a.owner, home);
+        if (safeHome) home.levies += left;
+        if (a.commander) {
+          if (left > 0 && safeHome) ap.locations[a.commander] = a.from;
+          else if (left > 0) flee(state, ap, a.commander);
+          else fate(state, ap, a.commander, t.id, t.owner);
+          a.commander = undefined;
+        }
       }
     }
   }
@@ -698,7 +789,15 @@ function resolveOrders(state: GameState) {
     }
   }
 
+  // Any commander whose army never reached battle goes home.
+  for (const a of armies) {
+    if (!a.commander) continue;
+    const ap = player(state, a.owner);
+    if (controls(state.territories[a.from], a.owner)) ap.locations[a.commander] = a.from;
+    else flee(state, ap, a.commander);
+  }
   markLandless(state);
+  freeOrphanedCaptives(state);
 }
 
 /** Houses with no land left are out (landless play comes later), unless they may still bend the knee for their seat. */

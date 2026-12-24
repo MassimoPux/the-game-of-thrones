@@ -53,6 +53,15 @@ Win by holding King's Landing plus the chosen number of territories (15, 20, 25 
 - The liege can **grant conquered land** to a sworn vassal.
 - **Rebellion** (council) ends the oath at once. It costs 2 Honour unless the liege has less Honour than the rebel, and polities held by fear may break away from the rebel.
 
+## Lords in the field
+
+- Every lord and family member stands at a territory (♚ on the map). They start at their seat.
+- An adult can **lead a march** from where they stand: +1 on the army's highest die (never for House Tyrell), and they move with the army. Characters defending their own territory give the same bonus.
+- When a led army is destroyed, or a territory falls with characters inside, each rolls: **1–2 killed, 3–4 captured** (escape instead against a neutral house), **5–6 escape** to safety.
+- **Captives** can be released (+1 Honour), ransomed for Gold (+1 Honour when paid), executed (−1 Honour, +1 Dread; Just lords pay no Honour) or made lord of conquered land, bound by fear. Killing a hostage costs −2 Honour, +2 Dread.
+- Theon Greyjoy starts as Ned's hostage at Winterfell when both houses are in the game.
+- A dead lord is succeeded by the eldest adult heir; a captive lord still rules but can't lead.
+
 ## Not built yet
 
-Family members leading armies and capture; landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
+Landless houses; Jon Arryn's and Roose Bolton's and Olenna Tyrell's special abilities; the joint victory rule; allies fighting as one army. The full design is in the project's `game-concept.md`.
