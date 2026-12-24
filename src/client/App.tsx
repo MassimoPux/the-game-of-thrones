@@ -1,0 +1,280 @@
+import { useEffect, useState } from 'react';
+import type { GameView } from '../engine/engine';
+import { LORD_IDS, LORDS, TERRITORY } from '../engine/data';
+import type { Action, Order } from '../engine/types';
+import type { ClientMessage, LobbyView } from '../server/protocol';
+import { Board } from './Board';
+import { useConnection } from './connection';
+
+export function App() {
+  const c = useConnection();
+  return (
+    <div className="app">
+      {!c.connected && <div className="banner">Connecting to the server…</div>}
+      {c.error && <div className="banner error">{c.error}</div>}
+      {c.game && c.you ? <GameScreen game={c.game} you={c.you} act={(action) => c.send({ t: 'action', action })} leave={c.leave} />
+        : c.lobby && c.you ? <Lobby lobby={c.lobby} you={c.you} send={c.send} leave={c.leave} />
+        : <Home send={c.send} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ home
+
+function Home({ send }: { send: (m: ClientMessage) => void }) {
+  const [name, setName] = useState('');
+  const [room, setRoom] = useState(new URLSearchParams(location.search).get('game') ?? '');
+  const [target, setTarget] = useState(20);
+  const [randomLords, setRandomLords] = useState(false);
+  return (
+    <div className="home">
+      <h1>Ravens and Crowns</h1>
+      <p className="muted">A game of war and politics in Westeros.</p>
+      <label>Your name <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} /></label>
+      <section className="card">
+        <h2>New game</h2>
+        <label>Territories to win
+          <select value={target} onChange={(e) => setTarget(Number(e.target.value))}>
+            {[15, 20, 25, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={randomLords} onChange={(e) => setRandomLords(e.target.checked)} /> Assign lords at random</label>
+        <button disabled={!name} onClick={() => send({ t: 'create', name, victoryTarget: target, randomLords })}>Create game</button>
+      </section>
+      <section className="card">
+        <h2>Join a game</h2>
+        <label>Game code <input value={room} onChange={(e) => setRoom(e.target.value.toUpperCase())} maxLength={5} /></label>
+        <button disabled={!name || room.length !== 5} onClick={() => send({ t: 'join', roomId: room, name })}>Join</button>
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ lobby
+
+function Lobby({ lobby, you, send, leave }: { lobby: LobbyView; you: string; send: (m: ClientMessage) => void; leave: () => void }) {
+  const isHost = lobby.hostId === you;
+  const picker = lobby.pickOrder?.find((id) => !lobby.seats.find((s) => s.id === id)!.lord) ?? null;
+  const taken = new Set(lobby.seats.map((s) => s.lord));
+  const link = `${location.origin}${location.pathname}?game=${lobby.id}`;
+  const seatName = (id: string) => lobby.seats.find((s) => s.id === id)!.name;
+  return (
+    <div className="lobby">
+      <h1>Game {lobby.id}</h1>
+      <p>Share this link with your friends: <code>{link}</code></p>
+      <p className="muted">Win by holding King's Landing and {lobby.victoryTarget} territories. {lobby.randomLords ? 'Lords are assigned at random.' : 'Pick order is random, then everyone chooses.'}</p>
+      <section className="card">
+        <h2>Players</h2>
+        <ol>
+          {(lobby.pickOrder ?? lobby.seats.map((s) => s.id)).map((id) => {
+            const s = lobby.seats.find((x) => x.id === id)!;
+            return <li key={id}>{s.name}{id === lobby.hostId ? ' (host)' : ''}{id === you ? ' (you)' : ''} {s.lord ? `: ${LORDS[s.lord].name}` : id === picker ? ': choosing…' : ''}</li>;
+          })}
+        </ol>
+        {isHost && !lobby.pickOrder && <button disabled={lobby.seats.length < 2} onClick={() => send({ t: 'beginPicking' })}>Everyone's here: choose lords</button>}
+        {isHost && lobby.pickOrder && !picker && <button onClick={() => send({ t: 'start' })}>Start the game</button>}
+        {!isHost && !picker && lobby.pickOrder && <p className="muted">Waiting for the host to start.</p>}
+      </section>
+      {picker && (
+        <section className="card">
+          <h2>{picker === you ? 'Choose your lord' : `${seatName(picker)} is choosing`}</h2>
+          <div className="lords">
+            {LORD_IDS.map((id) => {
+              const l = LORDS[id];
+              return (
+                <button key={id} className="lord" style={{ borderColor: l.color }} disabled={picker !== you || taken.has(id)}
+                  onClick={() => send({ t: 'pickLord', lord: id })}>
+                  <strong>{l.name}</strong>
+                  <span>{TERRITORY[l.seat].name} · {l.temperament} · Honour {l.honour} / Dread {l.dread}</span>
+                  <span>{l.perk}</span>
+                  <span className="muted">{l.drawback}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      <button className="link" onClick={leave}>Leave game</button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ game
+
+const PHASE_HELP: Record<string, string> = {
+  council: 'Council: talk, trade, and take one diplomacy action. Click a territory to see what you can do there.',
+  muster: 'Muster: click your territories to place new levies. Everyone sees where you place them.',
+  orders: 'Orders (secret): click one of your armies, then a target to march or raid. Send your orders, then press Ready.',
+  ended: 'The game is over.',
+};
+
+function GameScreen({ game, you, act, leave }: { game: GameView; you: string; act: (a: Action) => void; leave: () => void }) {
+  const me = game.players.find((p) => p.id === you)!;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [from, setFrom] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Order[]>(game.myOrders);
+  const [count, setCount] = useState(1);
+
+  useEffect(() => { setDraft(game.myOrders); setFrom(null); }, [game.round, game.phase]);
+
+  const t = selected ? game.territories[selected] : null;
+  const commands = (id: string) => {
+    const x = game.territories[id];
+    return x.owner === you || (x.owner === null && x.boundTo === you);
+  };
+  const committed = (id: string) => draft.filter((o) => o.kind === 'march' && o.from === id).reduce((n, o) => n + (o.kind === 'march' ? o.count : 0), 0);
+
+  const onSelect = (id: string) => {
+    setSelected(id);
+    if (game.phase === 'muster' && game.territories[id].owner === you && me.musterPool > 0) act({ type: 'place', territory: id, count: 1 });
+    if (game.phase === 'orders') {
+      if (from && from !== id) return;
+      if (commands(id)) { setFrom(id); setCount(Math.max(1, game.territories[id].levies - committed(id))); }
+    }
+  };
+
+  const ownerName = (id: string | null) => {
+    const p = game.players.find((x) => x.id === id);
+    return p ? `${p.name} (${LORDS[p.lord].house})` : null;
+  };
+  const others = game.players.filter((p) => p.id !== you && !p.out);
+  const myProposals = game.proposals.filter((p) => p.to === you);
+  const agreements = game.agreements.filter((g) => g.a === you || g.b === you);
+
+  return (
+    <div className="game">
+      <Board game={game} you={you} selected={selected} draftOrders={game.phase === 'orders' ? draft : []} onSelect={onSelect} />
+      <aside className="side">
+        <header>
+          <h2 style={{ color: LORDS[me.lord].color }}>{LORDS[me.lord].name}</h2>
+          <div className="stats">
+            <span>Gold {me.gold}</span><span>Grain {me.grain}</span><span>Honour {me.honour}</span><span>Dread {me.dread}</span>
+            <span>Land {Object.values(game.territories).filter((x) => x.owner === you).length}/{game.victoryTarget}</span>
+          </div>
+        </header>
+
+        <section className="card">
+          <h3>Round {game.round}: {game.phase}</h3>
+          <p className="muted">{PHASE_HELP[game.phase]}</p>
+          {game.phase === 'ended' && <p><strong>Winner: {game.winners.map(ownerName).join(' and ')}</strong></p>}
+          {game.phase === 'muster' && (
+            <p>Levies to place: <strong>{me.musterPool}</strong>{' '}
+              <button disabled={me.gold < 2} onClick={() => act({ type: 'buyLevies', count: 1 })}>Buy 1 levy (2 Gold)</button></p>
+          )}
+          {game.phase !== 'ended' && (
+            <button className="primary" disabled={me.ready} onClick={() => act({ type: 'ready' })}>
+              {me.ready ? 'Waiting for others…' : game.phase === 'muster' && me.musterPool > 0 ? 'Ready (rest go to your seat)' : 'Ready'}
+            </button>
+          )}
+        </section>
+
+        {t && selected && (
+          <section className="card">
+            <h3>{TERRITORY[selected].name} <span className="muted">House {TERRITORY[selected].house}</span></h3>
+            <p className="muted">
+              {TERRITORY[selected].region.replace('_', ' ')} · Fertility {Math.max(0, TERRITORY[selected].fertility - t.ruinF)}/{TERRITORY[selected].fertility} ·
+              Population {Math.max(0, TERRITORY[selected].population - t.ruinP)}/{TERRITORY[selected].population} · {t.levies} levies
+            </p>
+            <p>{t.owner ? `Held by ${ownerName(t.owner)} (${t.status})` : t.boundTo ? `Neutral, ${t.bond === 'dread' ? 'submitted' : 'allied'} to ${ownerName(t.boundTo)}` : 'Neutral polity'}</p>
+            {game.phase === 'council' && !me.usedDiplomacy && (
+              <div className="buttons">
+                {t.owner === null && !t.boundTo && <button onClick={() => act({ type: 'allyPolity', territory: selected })}>Offer alliance</button>}
+                {t.owner === null && !t.boundTo && <button onClick={() => act({ type: 'demandSubmission', territory: selected })}>Demand submission</button>}
+                {t.owner === null && t.boundTo === you && <button onClick={() => act({ type: 'vassalise', territory: selected })}>Make vassal</button>}
+                {t.owner === you && t.status === 'conquered' && me.family.filter((f) => f.childRounds === 0).map((f) => (
+                  <button key={f.id} onClick={() => act({ type: 'installLord', territory: selected, familyId: f.id })}>Install {f.name} as lord</button>
+                ))}
+                {t.owner === you && <button onClick={() => act({ type: 'raze', territory: selected })}>Raze (+3 Gold, +Dread)</button>}
+              </div>
+            )}
+            {game.phase === 'council' && me.usedDiplomacy && <p className="muted">You've used your diplomacy action this round.</p>}
+            {game.phase === 'orders' && from && from !== selected && (
+              <div className="buttons">
+                <p>From {TERRITORY[from].name} to {TERRITORY[selected].name}:</p>
+                <label>Levies <input type="number" min={1} max={game.territories[from].levies - committed(from)} value={count} onChange={(e) => setCount(Number(e.target.value))} /></label>
+                <button onClick={() => { setDraft([...draft, { kind: 'march', from, to: selected, count }]); setFrom(null); }}>March</button>
+                <button onClick={() => { setDraft([...draft, { kind: 'raid', from, to: selected }]); setFrom(null); }}>Raid</button>
+              </div>
+            )}
+            {game.phase === 'orders' && from === selected && (
+              <div className="buttons">
+                <p>Now click a target for {TERRITORY[from].name}'s army.</p>
+                <button onClick={() => { setDraft([...draft, { kind: 'hold', from }]); setFrom(null); }}>Hold (+1 defence)</button>
+                <button onClick={() => setFrom(null)}>Cancel</button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {game.phase === 'orders' && (
+          <section className="card">
+            <h3>Your secret orders</h3>
+            {draft.length === 0 && <p className="muted">No orders yet. Armies without orders stay put.</p>}
+            <ul>
+              {draft.map((o, i) => (
+                <li key={i}>
+                  {o.kind === 'hold' ? `${TERRITORY[o.from].name} holds` : o.kind === 'raid' ? `${TERRITORY[o.from].name} raids ${TERRITORY[o.to].name}` : `${o.count} from ${TERRITORY[o.from].name} march on ${TERRITORY[o.to].name}`}
+                  {' '}<button className="link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>remove</button>
+                </li>
+              ))}
+            </ul>
+            <button disabled={me.ready} onClick={() => act({ type: 'setOrders', orders: draft })}>Send orders</button>
+            {JSON.stringify(draft) !== JSON.stringify(game.myOrders) && <span className="muted"> Not sent yet</span>}
+          </section>
+        )}
+
+        {game.phase === 'council' && (
+          <section className="card">
+            <h3>Other houses</h3>
+            {myProposals.map((pr) => (
+              <p key={pr.id}>{ownerName(pr.from)} offers a {pr.kind}.{' '}
+                <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: true })}>Accept</button>
+                <button onClick={() => act({ type: 'answer', proposalId: pr.id, accept: false })}>Refuse</button></p>
+            ))}
+            {others.map((p) => <HouseRow key={p.id} game={game} name={ownerName(p.id)!} id={p.id} act={act} />)}
+          </section>
+        )}
+
+        <section className="card">
+          <h3>Houses</h3>
+          <ul className="players">
+            {game.players.map((p) => (
+              <li key={p.id} className={p.out ? 'out' : ''}>
+                <span className="dot" style={{ background: LORDS[p.lord].color }} />
+                {p.name} · {LORDS[p.lord].house} · land {Object.values(game.territories).filter((x) => x.owner === p.id).length} · H{p.honour} D{p.dread}
+                {p.ready ? ' ✓' : ''}{game.phase === 'orders' && game.ordersGiven[p.id] ? ' (orders in)' : ''}
+              </li>
+            ))}
+          </ul>
+          {agreements.length > 0 && <p className="muted">Your agreements: {agreements.map((g) => `${g.kind} with ${ownerName(g.a === you ? g.b : g.a)}${g.expires ? ` until round ${g.expires}` : ''}`).join('; ')}</p>}
+        </section>
+
+        <section className="card log">
+          <h3>Ravens</h3>
+          {[...game.log].reverse().slice(0, 40).map((l, i) => <p key={i}><span className="muted">R{l.round}</span> {l.text}</p>)}
+        </section>
+        <button className="link" onClick={leave}>Leave game</button>
+      </aside>
+    </div>
+  );
+}
+
+function HouseRow({ game, name, id, act }: { game: GameView; name: string; id: string; act: (a: Action) => void }) {
+  const [gold, setGold] = useState(0);
+  const [grain, setGrain] = useState(0);
+  return (
+    <div className="house-row">
+      <strong>{name}</strong>
+      <div className="buttons">
+        <button onClick={() => act({ type: 'propose', kind: 'pact', to: id })}>Propose pact</button>
+        <button onClick={() => act({ type: 'propose', kind: 'alliance', to: id })}>Propose alliance</button>
+      </div>
+      <div className="buttons">
+        <label>Gold <input type="number" min={0} value={gold} onChange={(e) => setGold(Number(e.target.value))} /></label>
+        <label>Grain <input type="number" min={0} value={grain} onChange={(e) => setGrain(Number(e.target.value))} /></label>
+        <button disabled={!gold && !grain} onClick={() => { act({ type: 'trade', to: id, gold, grain }); setGold(0); setGrain(0); }}>Give</button>
+      </div>
+      {game.round > 0 ? null : null}
+    </div>
+  );
+}

@@ -1,0 +1,877 @@
+{
+ "version": "draft-1",
+ "regions": {
+  "north": 5,
+  "riverlands": 2,
+  "vale": 3,
+  "iron_islands": 2,
+  "westerlands": 3,
+  "crownlands": 3,
+  "reach": 3,
+  "stormlands": 2,
+  "dorne": 2
+ },
+ "seaZones": {
+  "sunset_north": [
+   "bear_island",
+   "wolfswood",
+   "the_rills",
+   "orkmont",
+   "great_wyk"
+  ],
+  "ironmans_bay": [
+   "pyke",
+   "harlaw",
+   "old_wyk",
+   "great_wyk",
+   "orkmont",
+   "seagard",
+   "banefort",
+   "fair_isle"
+  ],
+  "sunset_south": [
+   "fair_isle",
+   "casterly_rock",
+   "crakehall",
+   "oldtown",
+   "the_arbor",
+   "pyke",
+   "harlaw"
+  ],
+  "summer_sea": [
+   "the_arbor",
+   "starfall",
+   "sunspear",
+   "tarth",
+   "rainwood"
+  ],
+  "shipbreaker_bay": [
+   "storms_end",
+   "tarth",
+   "masseys_hook",
+   "dragonstone",
+   "sunspear"
+  ],
+  "blackwater_bay": [
+   "kings_landing",
+   "masseys_hook",
+   "dragonstone",
+   "crackclaw_point",
+   "stokeworth"
+  ],
+  "narrow_sea_north": [
+   "white_harbor",
+   "sisterton",
+   "gulltown",
+   "maidenpool",
+   "crackclaw_point",
+   "dragonstone",
+   "karhold",
+   "dreadfort"
+  ]
+ },
+ "territories": [
+  {
+   "id": "winterfell",
+   "name": "Winterfell",
+   "house": "Stark",
+   "region": "north",
+   "fertility": 1,
+   "population": 2,
+   "notes": "seat",
+   "borders": [
+    "barrowton",
+    "dreadfort",
+    "last_hearth",
+    "the_rills",
+    "white_harbor",
+    "wolfswood"
+   ],
+   "seas": []
+  },
+  {
+   "id": "dreadfort",
+   "name": "Dreadfort",
+   "house": "Bolton",
+   "region": "north",
+   "fertility": 1,
+   "population": 1,
+   "notes": "seat",
+   "borders": [
+    "karhold",
+    "last_hearth",
+    "white_harbor",
+    "winterfell"
+   ],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "karhold",
+   "name": "Karhold",
+   "house": "Karstark",
+   "region": "north",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "dreadfort",
+    "last_hearth"
+   ],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "last_hearth",
+   "name": "Last Hearth",
+   "house": "Umber",
+   "region": "north",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "dreadfort",
+    "karhold",
+    "winterfell",
+    "wolfswood"
+   ],
+   "seas": []
+  },
+  {
+   "id": "white_harbor",
+   "name": "White Harbor",
+   "house": "Manderly",
+   "region": "north",
+   "fertility": 1,
+   "population": 3,
+   "notes": "port, fleet",
+   "borders": [
+    "barrowton",
+    "dreadfort",
+    "the_neck",
+    "winterfell"
+   ],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "barrowton",
+   "name": "Barrowton",
+   "house": "Dustin",
+   "region": "north",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "the_neck",
+    "the_rills",
+    "white_harbor",
+    "winterfell"
+   ],
+   "seas": []
+  },
+  {
+   "id": "the_rills",
+   "name": "The Rills",
+   "house": "Ryswell",
+   "region": "north",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "barrowton",
+    "winterfell",
+    "wolfswood"
+   ],
+   "seas": [
+    "sunset_north"
+   ]
+  },
+  {
+   "id": "wolfswood",
+   "name": "The Wolfswood",
+   "house": "Glover",
+   "region": "north",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "last_hearth",
+    "the_rills",
+    "winterfell"
+   ],
+   "seas": [
+    "sunset_north"
+   ]
+  },
+  {
+   "id": "bear_island",
+   "name": "Bear Island",
+   "house": "Mormont",
+   "region": "north",
+   "fertility": 0,
+   "population": 1,
+   "notes": "island",
+   "borders": [],
+   "seas": [
+    "sunset_north"
+   ]
+  },
+  {
+   "id": "the_neck",
+   "name": "The Neck",
+   "house": "Reed",
+   "region": "north",
+   "fertility": 1,
+   "population": 0,
+   "notes": "defender +1",
+   "borders": [
+    "barrowton",
+    "seagard",
+    "the_twins",
+    "white_harbor"
+   ],
+   "seas": []
+  },
+  {
+   "id": "the_twins",
+   "name": "The Twins",
+   "house": "Frey",
+   "region": "riverlands",
+   "fertility": 2,
+   "population": 2,
+   "notes": "seat, toll",
+   "borders": [
+    "harrenhal",
+    "riverrun",
+    "seagard",
+    "the_neck"
+   ],
+   "seas": []
+  },
+  {
+   "id": "seagard",
+   "name": "Seagard",
+   "house": "Mallister",
+   "region": "riverlands",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "riverrun",
+    "the_neck",
+    "the_twins"
+   ],
+   "seas": [
+    "ironmans_bay"
+   ]
+  },
+  {
+   "id": "riverrun",
+   "name": "Riverrun",
+   "house": "Tully",
+   "region": "riverlands",
+   "fertility": 3,
+   "population": 2,
+   "notes": "seat",
+   "borders": [
+    "golden_tooth",
+    "harrenhal",
+    "seagard",
+    "the_twins"
+   ],
+   "seas": []
+  },
+  {
+   "id": "harrenhal",
+   "name": "Harrenhal",
+   "house": "Whent",
+   "region": "riverlands",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "hearts_home",
+    "maidenpool",
+    "riverrun",
+    "stokeworth",
+    "the_twins"
+   ],
+   "seas": []
+  },
+  {
+   "id": "maidenpool",
+   "name": "Maidenpool",
+   "house": "Mooton",
+   "region": "riverlands",
+   "fertility": 2,
+   "population": 2,
+   "notes": "port",
+   "borders": [
+    "crackclaw_point",
+    "harrenhal",
+    "stokeworth"
+   ],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "the_eyrie",
+   "name": "The Eyrie",
+   "house": "Arryn",
+   "region": "vale",
+   "fertility": 2,
+   "population": 1,
+   "notes": "seat, defender +1",
+   "borders": [
+    "gulltown",
+    "hearts_home",
+    "ironoak"
+   ],
+   "seas": []
+  },
+  {
+   "id": "gulltown",
+   "name": "Gulltown",
+   "house": "Royce",
+   "region": "vale",
+   "fertility": 1,
+   "population": 3,
+   "notes": "port",
+   "borders": [
+    "ironoak",
+    "the_eyrie"
+   ],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "hearts_home",
+   "name": "Heart's Home",
+   "house": "Corbray",
+   "region": "vale",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "harrenhal",
+    "ironoak",
+    "the_eyrie"
+   ],
+   "seas": []
+  },
+  {
+   "id": "ironoak",
+   "name": "Ironoak",
+   "house": "Baelish",
+   "region": "vale",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "gulltown",
+    "hearts_home",
+    "the_eyrie"
+   ],
+   "seas": []
+  },
+  {
+   "id": "sisterton",
+   "name": "Sisterton",
+   "house": "Sunderland",
+   "region": "vale",
+   "fertility": 0,
+   "population": 1,
+   "notes": "island",
+   "borders": [],
+   "seas": [
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "pyke",
+   "name": "Pyke",
+   "house": "Greyjoy",
+   "region": "iron_islands",
+   "fertility": 0,
+   "population": 1,
+   "notes": "seat",
+   "borders": [],
+   "seas": [
+    "ironmans_bay",
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "harlaw",
+   "name": "Harlaw",
+   "house": "Harlaw",
+   "region": "iron_islands",
+   "fertility": 1,
+   "population": 2,
+   "notes": "",
+   "borders": [],
+   "seas": [
+    "ironmans_bay",
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "old_wyk",
+   "name": "Old Wyk",
+   "house": "Drumm",
+   "region": "iron_islands",
+   "fertility": 0,
+   "population": 1,
+   "notes": "",
+   "borders": [],
+   "seas": [
+    "ironmans_bay"
+   ]
+  },
+  {
+   "id": "great_wyk",
+   "name": "Great Wyk",
+   "house": "Goodbrother",
+   "region": "iron_islands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [],
+   "seas": [
+    "ironmans_bay",
+    "sunset_north"
+   ]
+  },
+  {
+   "id": "orkmont",
+   "name": "Orkmont",
+   "house": "Orkwood",
+   "region": "iron_islands",
+   "fertility": 0,
+   "population": 1,
+   "notes": "",
+   "borders": [],
+   "seas": [
+    "ironmans_bay",
+    "sunset_north"
+   ]
+  },
+  {
+   "id": "casterly_rock",
+   "name": "Casterly Rock",
+   "house": "Lannister",
+   "region": "westerlands",
+   "fertility": 1,
+   "population": 3,
+   "notes": "seat, gold mine +3",
+   "borders": [
+    "banefort",
+    "crakehall",
+    "fair_isle",
+    "golden_tooth"
+   ],
+   "seas": [
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "banefort",
+   "name": "Banefort",
+   "house": "Payne",
+   "region": "westerlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "casterly_rock",
+    "golden_tooth"
+   ],
+   "seas": [
+    "ironmans_bay"
+   ]
+  },
+  {
+   "id": "crakehall",
+   "name": "Crakehall",
+   "house": "Crakehall",
+   "region": "westerlands",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "casterly_rock",
+    "new_barrel"
+   ],
+   "seas": [
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "fair_isle",
+   "name": "Fair Isle",
+   "house": "Farman",
+   "region": "westerlands",
+   "fertility": 1,
+   "population": 2,
+   "notes": "island",
+   "borders": [
+    "casterly_rock"
+   ],
+   "seas": [
+    "ironmans_bay",
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "golden_tooth",
+   "name": "The Golden Tooth",
+   "house": "Clegane",
+   "region": "westerlands",
+   "fertility": 1,
+   "population": 2,
+   "notes": "gold mine +1",
+   "borders": [
+    "banefort",
+    "casterly_rock",
+    "riverrun"
+   ],
+   "seas": []
+  },
+  {
+   "id": "kings_landing",
+   "name": "King's Landing",
+   "house": "Baratheon (Robert)",
+   "region": "crownlands",
+   "fertility": 1,
+   "population": 3,
+   "notes": "Iron Throne",
+   "borders": [
+    "harvest_hall",
+    "highgarden",
+    "masseys_hook",
+    "stokeworth"
+   ],
+   "seas": [
+    "blackwater_bay"
+   ]
+  },
+  {
+   "id": "stokeworth",
+   "name": "Stokeworth",
+   "house": "Stokeworth",
+   "region": "crownlands",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "crackclaw_point",
+    "harrenhal",
+    "kings_landing",
+    "maidenpool"
+   ],
+   "seas": [
+    "blackwater_bay"
+   ]
+  },
+  {
+   "id": "crackclaw_point",
+   "name": "Crackclaw Point",
+   "house": "Celtigar",
+   "region": "crownlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "maidenpool",
+    "stokeworth"
+   ],
+   "seas": [
+    "blackwater_bay",
+    "narrow_sea_north"
+   ]
+  },
+  {
+   "id": "masseys_hook",
+   "name": "Massey's Hook",
+   "house": "Massey",
+   "region": "crownlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "kings_landing",
+    "storms_end"
+   ],
+   "seas": [
+    "blackwater_bay",
+    "shipbreaker_bay"
+   ]
+  },
+  {
+   "id": "dragonstone",
+   "name": "Dragonstone",
+   "house": "Baratheon (Stannis)",
+   "region": "crownlands",
+   "fertility": 0,
+   "population": 1,
+   "notes": "seat, island, fleet",
+   "borders": [],
+   "seas": [
+    "blackwater_bay",
+    "narrow_sea_north",
+    "shipbreaker_bay"
+   ]
+  },
+  {
+   "id": "highgarden",
+   "name": "Highgarden",
+   "house": "Tyrell",
+   "region": "reach",
+   "fertility": 3,
+   "population": 2,
+   "notes": "seat",
+   "borders": [
+    "horn_hill",
+    "kings_landing",
+    "new_barrel",
+    "oldtown"
+   ],
+   "seas": []
+  },
+  {
+   "id": "oldtown",
+   "name": "Oldtown",
+   "house": "Hightower",
+   "region": "reach",
+   "fertility": 2,
+   "population": 3,
+   "notes": "port, fleet",
+   "borders": [
+    "highgarden",
+    "horn_hill",
+    "the_arbor"
+   ],
+   "seas": [
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "horn_hill",
+   "name": "Horn Hill",
+   "house": "Tarly",
+   "region": "reach",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "blackhaven",
+    "highgarden",
+    "oldtown",
+    "skyreach"
+   ],
+   "seas": []
+  },
+  {
+   "id": "new_barrel",
+   "name": "New Barrel",
+   "house": "Fossoway",
+   "region": "reach",
+   "fertility": 3,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "crakehall",
+    "highgarden"
+   ],
+   "seas": []
+  },
+  {
+   "id": "the_arbor",
+   "name": "The Arbor",
+   "house": "Redwyne",
+   "region": "reach",
+   "fertility": 2,
+   "population": 2,
+   "notes": "island, fleet",
+   "borders": [
+    "oldtown"
+   ],
+   "seas": [
+    "summer_sea",
+    "sunset_south"
+   ]
+  },
+  {
+   "id": "storms_end",
+   "name": "Storm's End",
+   "house": "Baratheon (Renly)",
+   "region": "stormlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "seat, defender +2",
+   "borders": [
+    "harvest_hall",
+    "masseys_hook",
+    "rainwood",
+    "tarth"
+   ],
+   "seas": [
+    "shipbreaker_bay"
+   ]
+  },
+  {
+   "id": "harvest_hall",
+   "name": "Harvest Hall",
+   "house": "Selmy",
+   "region": "stormlands",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "blackhaven",
+    "kings_landing",
+    "rainwood",
+    "storms_end"
+   ],
+   "seas": []
+  },
+  {
+   "id": "blackhaven",
+   "name": "Blackhaven",
+   "house": "Dondarrion",
+   "region": "stormlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "harvest_hall",
+    "horn_hill",
+    "rainwood",
+    "skyreach",
+    "yronwood"
+   ],
+   "seas": []
+  },
+  {
+   "id": "tarth",
+   "name": "Tarth",
+   "house": "Tarth",
+   "region": "stormlands",
+   "fertility": 1,
+   "population": 1,
+   "notes": "island",
+   "borders": [
+    "storms_end"
+   ],
+   "seas": [
+    "shipbreaker_bay",
+    "summer_sea"
+   ]
+  },
+  {
+   "id": "rainwood",
+   "name": "Rainwood",
+   "house": "Seaworth",
+   "region": "stormlands",
+   "fertility": 1,
+   "population": 0,
+   "notes": "",
+   "borders": [
+    "blackhaven",
+    "harvest_hall",
+    "storms_end"
+   ],
+   "seas": [
+    "summer_sea"
+   ]
+  },
+  {
+   "id": "yronwood",
+   "name": "Yronwood",
+   "house": "Yronwood",
+   "region": "dorne",
+   "fertility": 1,
+   "population": 1,
+   "notes": "Boneway",
+   "borders": [
+    "blackhaven",
+    "godsgrace",
+    "skyreach",
+    "sunspear"
+   ],
+   "seas": []
+  },
+  {
+   "id": "skyreach",
+   "name": "Skyreach",
+   "house": "Fowler",
+   "region": "dorne",
+   "fertility": 1,
+   "population": 1,
+   "notes": "Prince's Pass",
+   "borders": [
+    "blackhaven",
+    "godsgrace",
+    "horn_hill",
+    "starfall",
+    "yronwood"
+   ],
+   "seas": []
+  },
+  {
+   "id": "starfall",
+   "name": "Starfall",
+   "house": "Dayne",
+   "region": "dorne",
+   "fertility": 1,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "godsgrace",
+    "skyreach"
+   ],
+   "seas": [
+    "summer_sea"
+   ]
+  },
+  {
+   "id": "godsgrace",
+   "name": "Godsgrace",
+   "house": "Allyrion",
+   "region": "dorne",
+   "fertility": 2,
+   "population": 1,
+   "notes": "",
+   "borders": [
+    "skyreach",
+    "starfall",
+    "sunspear",
+    "yronwood"
+   ],
+   "seas": []
+  },
+  {
+   "id": "sunspear",
+   "name": "Sunspear",
+   "house": "Martell",
+   "region": "dorne",
+   "fertility": 1,
+   "population": 2,
+   "notes": "seat",
+   "borders": [
+    "godsgrace",
+    "yronwood"
+   ],
+   "seas": [
+    "shipbreaker_bay",
+    "summer_sea"
+   ]
+  }
+ ]
+}
